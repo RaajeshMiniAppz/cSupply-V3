@@ -6,5 +6,7 @@
     "raajesh@miniappz.in"
   ],
   "provisioningStatus": "NOT_PROVISIONED",
-  "note": "Corrected email. Provision only through verified Auth identities and trusted Admin SDK; no client email allowlist."
+  "note": "V3 cAdmin identities are separate from the legacy super_admin role; trusted, verified Firebase Auth provisioning only.",
+  "v3Role": "cAdmin",
+  "v3Claim": "csupplyV3CAdmin"
 }

@@ -6,8 +6,8 @@ if(!getApps().length) initializeApp();
 const ROOT='Versions/Version3_0';
 export const manageV3Tenant=onCall({region:'asia-southeast1',enforceAppCheck:true},async request=>{
  const auth=request.auth;
- if(!auth||auth.token.email_verified!==true||auth.token.csupplyV3SuperAdmin!==true)
-   throw new HttpsError('permission-denied','Verified V3 Super Admin required');
+ if(!auth||auth.token.email_verified!==true||auth.token.csupplyV3CAdmin!==true)
+   throw new HttpsError('permission-denied','Verified V3 cAdmin required');
  const {action,tenantId,name,status}=request.data||{};
  if(typeof tenantId!=='string'||!(/^[A-Za-z0-9_-]{1,96}$/).test(tenantId))
    throw new HttpsError('invalid-argument','Invalid vendor ID');

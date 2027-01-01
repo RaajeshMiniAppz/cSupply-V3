@@ -14,8 +14,8 @@ export const ADMIN_FIXTURES=Object.freeze({
  audit:[{id:'DEMO-AUD-001',event:'Demo vendor registration requested',actor:'System fixture',when:'Example timestamp'},
  {id:'DEMO-AUD-002',event:'Demo role request submitted',actor:'System fixture',when:'Example timestamp'}]
 });
-export function isV3SuperAdmin(access){return access?.status==='ready' && access?.role==='superAdmin' && access?.user?.emailVerified===true;}
-export function canOpenAdminWorkspace({access,demoMode}){return demoMode===true || isV3SuperAdmin(access);}
+export function isV3CAdmin(access){return access?.status==='ready' && access?.role==='cAdmin' && access?.user?.emailVerified===true;}
+export function canOpenAdminWorkspace({access,demoMode}){return demoMode===true || isV3CAdmin(access);}
 export function normalizeAdminScreen(key){return ADMIN_SCREENS.some(([k])=>k===key)?key:'admin-home';}
 export function sanitizeAdminSearch(s){return String(s??'').slice(0,100).trim().toLowerCase();}
 export function filterAdminRows(rows,search){const q=sanitizeAdminSearch(search);return q?rows.filter(r=>Object.values(r).some(v=>String(v).toLowerCase().includes(q))):rows;}

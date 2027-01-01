@@ -7,8 +7,8 @@ const PATH='Versions/Version3_0/demoFixtures/'+DATASET_ID;
 export const manageV3DemoData=onCall({region:'asia-southeast1',enforceAppCheck:true},async request=>{
  const user=request.auth;
  if(!user)throw new HttpsError('unauthenticated','Sign in required');
- if(user.token.email_verified!==true||user.token.csupplyV3SuperAdmin!==true||user.token.firebase?.sign_in_provider==='anonymous')
-   throw new HttpsError('permission-denied','Verified V3 Super Admin required');
+ if(user.token.email_verified!==true||user.token.csupplyV3CAdmin!==true||user.token.firebase?.sign_in_provider==='anonymous')
+   throw new HttpsError('permission-denied','Verified V3 cAdmin required');
  const {action,confirm}=request.data||{};
  if(!['status','seed','delete'].includes(action))throw new HttpsError('invalid-argument','Unsupported demo-data action');
  if(action!=='status'&&confirm!==DATASET_ID)throw new HttpsError('invalid-argument','Dataset confirmation does not match');

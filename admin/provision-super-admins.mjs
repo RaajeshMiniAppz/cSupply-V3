@@ -21,6 +21,7 @@ const users=await Promise.all(cfg.requestedAdminEmails.map(async email=>{
   return u;
 }));
 for(const u of users){
-  await admin.setCustomUserClaims(u.uid,{...(u.customClaims||{}),csupplyV3SuperAdmin:true});
+  const {csupplyV3SuperAdmin:obsoleteV3Claim,...existingClaims}=u.customClaims||{};
+  await admin.setCustomUserClaims(u.uid,{...existingClaims,csupplyV3CAdmin:true});
   console.log(`V3 admin claim applied to verified UID ${u.uid}; user must refresh ID token / reauthenticate.`);
 }

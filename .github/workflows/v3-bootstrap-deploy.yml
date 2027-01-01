@@ -1,4 +1,4 @@
-name: cSupply V3 - Deploy Super Admin Bootstrap
+name: cSupply V3 - Deploy cAdmin Bootstrap
 on:
   workflow_dispatch:
     inputs:
@@ -20,6 +20,14 @@ jobs:
           node-version: '22'
       - name: Verify trusted bootstrap policy tests
         run: node --test functions/v3-bootstrap-policy.test.mjs
+      - name: Validate protected Firebase deployment secret is configured
+        env:
+          V3_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.V3_FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$V3_FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::Set V3_FIREBASE_SERVICE_ACCOUNT in the protected csupply-v3-firebase GitHub Environment before deploying."
+            exit 1
+          fi
       - name: Configure trusted Google Cloud credentials
         uses: google-github-actions/auth@v2
         with:
@@ -29,9 +37,9 @@ jobs:
         run: |
           npm --prefix functions install --no-audit --no-fund
           npm install --no-save --no-package-lock --no-audit --no-fund firebase-tools
-      - name: Deploy only V3 Super Admin bootstrap callable
-        run: npx firebase deploy --project csupply-fb75b --config firebase.v3-functions.json --only functions:ensureV3BootstrapSuperAdmin --non-interactive
+      - name: Deploy only V3 cAdmin bootstrap callable
+        run: npx firebase deploy --project csupply-fb75b --config firebase.v3-functions.json --only functions:ensureV3BootstrapCAdmin --non-interactive
       - name: Confirm production boundary
         run: |
-          echo "Deployed only ensureV3BootstrapSuperAdmin."
+          echo "Deployed only ensureV3BootstrapCAdmin."
           echo "No RTDB rule publication, Auth user provisioning or older cSupply deployment was requested."

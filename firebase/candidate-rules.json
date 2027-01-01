@@ -6,7 +6,7 @@
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || auth.token.super_admin === true)",
         ".write": "auth != null && (auth.token.super_admin === true || (auth.uid === $uid && newData.exists() && ((!data.exists() && newData.child('uid').val() === auth.uid && newData.child('role').val() === 'Customer' && !newData.child('tenants').exists() && !newData.child('defaultTenant').exists()) || (data.exists() && newData.child('uid').val() === data.child('uid').val() && newData.child('role').val() === data.child('role').val() && newData.child('tenants').val() === data.child('tenants').val() && newData.child('defaultTenant').val() === data.child('defaultTenant').val() && newData.child('email').val() === data.child('email').val() && newData.child('active').val() === data.child('active').val() && newData.child('statusChangedAt').val() === data.child('statusChangedAt').val() && newData.child('statusChangedBy').val() === data.child('statusChangedBy').val()))))",
-        ".validate": "newData.hasChildren(['uid','email','role']) && newData.child('uid').val() === $uid && (newData.child('role').val() === 'Customer' || newData.child('role').val() === 'Tenant Staff' || newData.child('role').val() === 'Tenant Admin' || newData.child('role').val() === 'Super Admin')",
+        ".validate": "newData.hasChildren(['uid','email','role']) && newData.child('uid').val() === $uid && (newData.child('role').val() === 'Customer' || newData.child('role').val() === 'Tenant Staff' || newData.child('role').val() === 'Tenant Admin' || newData.child('role').val() === 'cAdmin')",
         "role": {
           ".write": "auth != null && auth.token.super_admin === true"
         },
@@ -397,9 +397,9 @@
         ".read": false,
         ".write": false,
         "profiles": {
-          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true",
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3CAdmin === true",
           "$uid": {
-            ".read": "auth != null && (auth.uid === $uid || (auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true))",
+            ".read": "auth != null && (auth.uid === $uid || (auth != null && auth.token.email_verified === true && auth.token.csupplyV3CAdmin === true))",
             ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists()",
             ".validate": "newData.hasChildren(['uid','email','displayName','phone','organization','requestedVendor','accountIntent','status','createdAt']) && newData.child('uid').val() === $uid && newData.child('email').val() === auth.token.email && newData.child('status').val() === 'pending' && newData.child('displayName').isString() && newData.child('displayName').val().length >= 2 && newData.child('displayName').val().length <= 100 && newData.child('phone').isString() && newData.child('phone').val().length <= 20 && newData.child('organization').isString() && newData.child('organization').val().length <= 120 && newData.child('requestedVendor').isString() && newData.child('requestedVendor').val().length <= 120 && (newData.child('accountIntent').val() === 'customer' || newData.child('accountIntent').val() === 'vendor') && newData.child('createdAt').isNumber()",
             "$other": {
@@ -435,33 +435,33 @@
           }
         },
         "memberships": {
-          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true",
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3CAdmin === true",
           "$uid": {
-            ".read": "auth != null && (auth.uid === $uid || (auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true))",
+            ".read": "auth != null && (auth.uid === $uid || (auth != null && auth.token.email_verified === true && auth.token.csupplyV3CAdmin === true))",
             ".write": false
           }
         },
         "tenants": {
-          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true",
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3CAdmin === true",
           "$tenantId": {
-            ".read": "auth != null && ((auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true) || (root.child('Versions/Version3_0/memberships').child(auth.uid).child(\"active\").val() === true && root.child('Versions/Version3_0/memberships').child(auth.uid).child(\"tenantId\").val() === $tenantId))",
+            ".read": "auth != null && ((auth != null && auth.token.email_verified === true && auth.token.csupplyV3CAdmin === true) || (root.child('Versions/Version3_0/memberships').child(auth.uid).child(\"active\").val() === true && root.child('Versions/Version3_0/memberships').child(auth.uid).child(\"tenantId\").val() === $tenantId))",
             ".write": false
           }
         },
         "approvals": {
-          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true",
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3CAdmin === true",
           ".write": false
         },
         "financeSummary": {
-          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true",
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3CAdmin === true",
           ".write": false
         },
         "roleAudit": {
-          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true",
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3CAdmin === true",
           ".write": false
         },
         "settings": {
-          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true",
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3CAdmin === true",
           ".write": false
         }
       }

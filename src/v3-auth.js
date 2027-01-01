@@ -17,7 +17,7 @@ export const auth=getAuth(app);
 const db=getDatabase(app);
 const membershipKey=uid=>{if(!/^[A-Za-z0-9_-]{1,128}$/.test(uid))throw Error('Invalid user ID');return v3Path(`memberships/${uid}`)};
 const tenantKey=tenantId=>{if(!/^[A-Za-z0-9_-]{1,96}$/.test(tenantId))throw Error('Invalid tenant ID');return v3Path(`tenants/${tenantId}/catalog`)};
-export const allowedRoles=Object.freeze(['customer','tenantStaff','tenantAdmin','superAdmin']);
+export const allowedRoles=Object.freeze(['customer','tenantStaff','tenantAdmin','cAdmin']);
 export function observeV3Auth(onChange){
   let generation=0;
   let isSubscribed=true;
@@ -30,29 +30,29 @@ export function observeV3Auth(onChange){
       // Client email matching only requests trusted bootstrap; never grants any privilege.
       if(isV3BootstrapEmail(user.email)){
         if(!user.emailVerified){
-          emit({status:'unassigned',user,role:null,tenantId:null,error:'Verify your email before Super Admin access can be activated.'});
+          emit({status:'unassigned',user,role:null,tenantId:null,error:'Verify your email before cAdmin access can be activated.'});
           return;
         }
         try{
           if(!v3AppCheckEnabled)throw Error('V3 App Check is not configured');
-          const bootstrap=httpsCallable(getFunctions(app,'asia-southeast1'),'ensureV3BootstrapSuperAdmin');
+          const bootstrap=httpsCallable(getFunctions(app,'asia-southeast1'),'ensureV3BootstrapCAdmin');
           await bootstrap({});
           await user.getIdToken(true);
         }catch(err){
           const signedToken=await user.getIdTokenResult();
-          if(signedToken.claims.csupplyV3SuperAdmin!==true){
-            emit({status:'unassigned',user,role:null,tenantId:null,error:'Super Admin activation is pending. The trusted Firebase bootstrap function must be deployed.'});
+          if(signedToken.claims.csupplyV3CAdmin!==true){
+            emit({status:'unassigned',user,role:null,tenantId:null,error:'cAdmin activation is pending. The trusted Firebase bootstrap function must be deployed.'});
             return;
           }
         }
       }
       const token=await user.getIdTokenResult();
-      // Only the verified, server-signed custom claim authorizes V3 Super Admin.
-      const isAdmin=user.emailVerified===true&&token.claims.csupplyV3SuperAdmin===true;
+      // Only the verified, server-signed custom claim authorizes V3 cAdmin.
+      const isAdmin=user.emailVerified===true&&token.claims.csupplyV3CAdmin===true;
       if(isAdmin){
         // Do not block authorized administrators on a missing optional profile.
         // The trusted callable has already reconciled their V3 membership.
-        emit({status:'ready',user,role:'superAdmin',tenantId:null});
+        emit({status:'ready',user,role:'cAdmin',tenantId:null});
         return;
       }
       // On a fresh V3 account, collect profile details before checking membership.
@@ -74,7 +74,7 @@ export async function loginV3(email,password){return signInWithEmailAndPassword(
 export async function logoutV3(){return signOut(auth)}
 export async function resetV3Password(email){return sendPasswordResetEmail(auth,email.trim())}
 export async function loadV3Catalog(access){
-  if(access?.status!=='ready'||!access.tenantId||access.role==='superAdmin')throw Error('A validated tenant membership is required');
+  if(access?.status!=='ready'||!access.tenantId||access.role==='cAdmin')throw Error('A validated tenant membership is required');
   const snap=await get(ref(db,tenantKey(access.tenantId)));
   const raw=snap.val();
   return raw&&typeof raw==='object'?Object.entries(raw).slice(0,500).map(([id,x])=>({id,name:String(x?.name||''),price:Number(x?.price||0),unit:String(x?.unit||''),active:x?.active===true})).filter(x=>x.active&&x.name&&Number.isFinite(x.price)&&x.price>=0):[];

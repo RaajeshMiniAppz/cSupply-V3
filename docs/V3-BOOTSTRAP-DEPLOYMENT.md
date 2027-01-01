@@ -1,6 +1,6 @@
-# cSupply V3 — Verified Super Admin bootstrap and App Check setup
+# cSupply V3 — Verified cAdmin bootstrap and App Check setup
 
-Automatic Super Admin access is restricted to these exact **Firebase Authentication** email identities:
+Automatic cAdmin access is restricted to these exact **Firebase Authentication** email identities:
 
 - `rrptvs@gmail.com`
 - `raajesh@miniappz.in`
@@ -9,12 +9,12 @@ A Firebase-verified, enabled identity is required. A client-side email string or
 
 ## Behavior
 
-When either designated user signs into cSupply V3 using Google or email/password, the client calls the trusted `ensureV3BootstrapSuperAdmin` Cloud Function. The function independently loads the authenticated UID with Firebase Admin SDK, validates the account's current email and emailVerified flag, and then:
+When either designated user signs into cSupply V3 using Google or email/password, the client calls the trusted `ensureV3BootstrapCAdmin` Cloud Function. The function independently loads the authenticated UID with Firebase Admin SDK, validates the account's current email and emailVerified flag, and then:
 
-1. Reconciles the account's V3-only `memberships/{uid}` record to active `superAdmin` (overriding a prior ordinary V3 assignment).
+1. Reconciles the account's V3-only `memberships/{uid}` record to active `cAdmin` (overriding a prior ordinary V3 assignment).
 2. Creates an audit record for any membership override.
-3. Preserves unrelated custom claims and adds `csupplyV3SuperAdmin: true`.
-4. Returns a result so the client can force-refresh its ID token and show **Super Admin**.
+3. Preserves unrelated custom claims and adds `csupplyV3CAdmin: true`.
+4. Returns a result so the client can force-refresh its ID token and show **cAdmin**.
 
 The callable is idempotent and cannot be invoked successfully by any other or unverified Firebase account. The ordinary `assignV3UserRole` function rejects attempts to downgrade the two protected accounts.
 
@@ -38,7 +38,7 @@ If the key or backend callable is absent, V3 displays an activation-pending mess
 
 ## Secure backend deployment
 
-The repository contains `.github/workflows/v3-bootstrap-deploy.yml` for manual, protected deployment of **only** `ensureV3BootstrapSuperAdmin`. It requires:
+The repository contains `.github/workflows/v3-bootstrap-deploy.yml` for manual, protected deployment of **only** `ensureV3BootstrapCAdmin`. It requires:
 
 - A protected GitHub environment `csupply-v3-firebase`.
 - A trusted `V3_FIREBASE_SERVICE_ACCOUNT` environment secret with appropriately scoped Firebase Functions deployment permissions.
