@@ -32,7 +32,7 @@ test('orders and account routes render', async ({page}) => {
   await expect(page.getByRole('heading',{name:'Every order, in one place.'})).toBeVisible();
   await expect(page.getByText('DEMO-ORD-0001').first()).toBeVisible();
   await page.locator(`nav.${await page.locator('nav.sidebar').isVisible()?'sidebar':'mobile-nav'} button[data-view="account"]`).click();
-  await expect(page.getByRole('heading',{name:'Your workspace.'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'My profile.'})).toBeVisible();
   await expect(page.getByText('/Versions/Version3_0')).toBeVisible();
 });
 
