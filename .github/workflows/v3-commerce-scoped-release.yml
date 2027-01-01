@@ -1,0 +1,64 @@
+name: cSupply V3 - Scoped Commerce Function Release
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        required: true
+        type: string
+        description: "Type DEPLOY-V3-COMMERCE to deploy only the V3 commerce callable"
+permissions:
+  contents: read
+concurrency:
+  group: csupply-v3-commerce-production
+  cancel-in-progress: false
+jobs:
+  release:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirmation == 'DEPLOY-V3-COMMERCE') ||
+      (github.event_name == 'issue_comment' &&
+       github.event.issue.number == 2 &&
+       github.event.comment.user.login == github.repository_owner &&
+       github.event.comment.body == '/deploy-v3-commerce')
+    environment: csupply-v3-firebase
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify intended release and source integrity
+        run: |
+          set -euo pipefail
+          node -e "const p=require('./package.json'); if(p.name!=='csupply-v3-guided-commerce'||p.version!=='1.17.0')process.exit(3)"
+          test -f functions/v3Commerce.mjs
+          test -f functions/commerce-domain.mjs
+          node --check functions/v3Commerce.mjs
+          node --check functions/commerce-domain.mjs
+          npm test
+      - name: Authenticate trusted V3 deployment identity
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.V3_FIREBASE_SERVICE_ACCOUNT }}
+          project_id: csupply-fb75b
+      - name: Install scoped Firebase deploy tools
+        run: |
+          npm --prefix functions install --no-audit --no-fund
+          npm install --no-save --no-package-lock --no-audit --no-fund firebase-tools
+      - name: Deploy only csupply-v3 commerce callable
+        run: npx firebase deploy --config firebase.v3-functions.json --project csupply-fb75b --only functions:csupply-v3:v3Commerce --non-interactive
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Verify live function is ACTIVE
+        run: |
+          set -euo pipefail
+          gcloud functions describe v3Commerce --gen2 --region=asia-southeast1 --project=csupply-fb75b --format=json > /tmp/v3-commerce.json
+          node --input-type=module -e '
+            import {readFileSync} from "node:fs";
+            const f=JSON.parse(readFileSync("/tmp/v3-commerce.json","utf8"));
+            if(f.state!=="ACTIVE")throw Error("V3 commerce function not ACTIVE");
+            console.log("Scoped v3Commerce function confirmed ACTIVE in asia-southeast1");
+          '
+      - name: Scope confirmation
+        run: |
+          echo "No production RTDB rules, V1/V2.5 functions, cAdmin claims, or financial transaction records changed by this release."
