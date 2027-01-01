@@ -1,0 +1,86 @@
+/**
+ * Production cSupply V3 RTDB preflight (READ-ONLY).
+ * Checks actual deployed rules and Auth identities using trusted Google ADC.
+ * Does not write claims, data, functions, or rules.
+ *
+ * Run only with authorized credentials, NOT with a browser Firebase API key.
+ */
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {GoogleAuth} from 'google-auth-library';
+import {initializeApp,applicationDefault} from 'firebase-admin/app';
+import {getAuth} from 'firebase-admin/auth';
+import {createHash} from 'node:crypto';
+
+const PROJECT='csupply-fb75b';
+const ROOT='https://csupply-fb75b-default-rtdb.asia-southeast1.firebasedatabase.app';
+const V3='Version3_0';
+const EXPECTED_ROOT="auth != null && auth.token.super_admin === true && root.child('users').child(auth.uid).child('active').val() !== false";
+const LEGACY=['users','tenantMembers','platform','tenants','userNotifications'];
+const ADMIN_EMAILS=['rrptvs@gmail.com','raajesh@miniappz.in'];
+const candidate=JSON.parse(readFileSync(new URL('../firebase/candidate-rules.json',import.meta.url),'utf8'));
+const auth=new GoogleAuth({scopes:[
+ 'https://www.googleapis.com/auth/userinfo.email',
+ 'https://www.googleapis.com/auth/firebase.database',
+ 'https://www.googleapis.com/auth/cloud-platform'
+]});
+const client=await auth.getClient();
+const access=await client.getAccessToken();
+if(!access.token)throw Error('Unable to acquire trusted Google OAuth2 token');
+const response=await fetch(ROOT+'/.settings/rules.json',{
+ headers:{Authorization:'Bearer '+access.token}
+});
+if(!response.ok)throw Error('Unable to read deployed RTDB rules (HTTP '+response.status+'). No changes made.');
+const live=await response.json();
+if(!live?.rules||typeof live.rules!=='object')throw Error('Invalid deployed rules response');
+const canonical=o=>JSON.stringify(o);
+const sha=o=>createHash('sha256').update(canonical(o)).digest('hex');
+const report={
+ projectId:PROJECT,
+ databaseUrl:ROOT,
+ currentRulesSha256:sha(live),
+ rootReadMatchesPriorBaseline:live.rules['.read']===EXPECTED_ROOT,
+ candidateUsesV3CAdmin:canonical(candidate.rules.Versions?.[V3]||{}).includes('csupplyV3CAdmin'),
+ candidateRejectsOldV3Claim:!canonical(candidate.rules.Versions?.[V3]||{}).includes('csupplyV3SuperAdmin'),
+ legacyBranchNamesMatch:LEGACY.every(key=>Object.hasOwn(live.rules,key)),
+ existingVersionsRulesPresent:Object.hasOwn(live.rules,'Versions'),
+ accountChecks:[],
+};
+initializeApp({credential:applicationDefault(),projectId:PROJECT});
+for(const email of ADMIN_EMAILS){
+ try{
+  const u=await getAuth().getUserByEmail(email);
+  report.accountChecks.push({email,exists:true,enabled:!u.disabled,verified:u.emailVerified,
+   v3CAdminClaim:u.customClaims?.csupplyV3CAdmin===true,
+   obsoleteV3Claim:u.customClaims?.csupplyV3SuperAdmin===true,
+   uidSha256:createHash('sha256').update(u.uid).digest('hex').slice(0,16)});
+ }catch(err){
+  if(err.code==='auth/user-not-found')report.accountChecks.push({email,exists:false});
+  else throw err;
+ }
+}
+if(report.rootReadMatchesPriorBaseline&&report.candidateUsesV3CAdmin&&report.candidateRejectsOldV3Claim&&report.legacyBranchNamesMatch&&!report.existingVersionsRulesPresent){
+ const next=structuredClone(live);
+ const inherited=next.rules['.read'];
+ delete next.rules['.read'];
+ for(const branch of LEGACY){
+  const child=next.rules[branch];
+  const existing=child['.read'];
+  child['.read']=existing?('('+existing+') || ('+inherited+')'):inherited;
+ }
+ next.rules.Versions={Version3_0:candidate.rules.Versions.Version3_0};
+ // No data, user roles or pre-existing legacy subtree rules are modified.
+ const ignoreRead=(obj)=>{const copy=structuredClone(obj);delete copy['.read'];return copy;};
+ for(const branch of LEGACY){
+  if(canonical(ignoreRead(next.rules[branch]))!==canonical(ignoreRead(live.rules[branch])))
+   throw Error('Unexpected legacy mutation at '+branch);
+ }
+ if(next.rules['.read']!==undefined)throw Error('Root read grant remains');
+ report.proposedRulesSha256=sha(next);
+ report.preflightReady=report.accountChecks.every(a=>a.exists&&a.enabled&&a.verified);
+ mkdirSync('preflight-output',{recursive:true});
+ // Local ephemeral files: NEVER publish the production rules into a public GitHub artifact.
+ writeFileSync('preflight-output/current-rules.private.json',JSON.stringify(live,null,2));
+ writeFileSync('preflight-output/proposed-rules.private.json',JSON.stringify(next,null,2));
+}else report.preflightReady=false;
+console.log(JSON.stringify(report,null,2));
+if(!report.preflightReady)process.exitCode=2;

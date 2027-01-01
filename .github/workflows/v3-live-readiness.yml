@@ -1,0 +1,41 @@
+name: cSupply V3 - Production Firebase Readiness Audit
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type AUDIT-CSUPPLY-V3 to inspect live Auth accounts and RTDB rules, read-only"
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirmation == 'AUDIT-CSUPPLY-V3'
+    runs-on: ubuntu-latest
+    environment: csupply-v3-firebase
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Ensure trusted deployment credentials exist
+        env:
+          V3_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.V3_FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$V3_FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::Missing csupply-v3-firebase environment secret V3_FIREBASE_SERVICE_ACCOUNT"
+            exit 1
+          fi
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.V3_FIREBASE_SERVICE_ACCOUNT }}
+          project_id: csupply-fb75b
+      - name: Install preflight dependencies
+        run: npm install --no-save --no-package-lock --no-audit --no-fund firebase-admin google-auth-library
+      - name: Inspect live identities and rules without changing them
+        run: node scripts/v3-production-preflight.mjs
+      - name: Do not publish private production rules artifacts
+        if: always()
+        run: |
+          rm -rf preflight-output
+          echo "Only redacted preflight status was printed; no production mutations or uploads were performed."
