@@ -50,8 +50,8 @@ const status=(row)=>({
 console.log(JSON.stringify({project:PROJECT,namespace:'/'+ROOT,mode:APPLY?'apply':'audit',
  before:checked.map(status)},null,2));
 if(!APPLY){
- console.log('READ ONLY: no Firebase Auth or RTDB mutations performed');
- process.exit(checked.every(x=>x.ready)?0:2);
+ console.log(JSON.stringify({readOnly:true,allAccountsReady:checked.every(x=>x.ready),nextAction:checked.every(x=>x.ready)?'Both accounts already provisioned':'Use protected activate operation for eligible verified accounts'},null,2));
+ process.exit(0);
 }
 for(const row of checked){
  if(row.ready)continue;
