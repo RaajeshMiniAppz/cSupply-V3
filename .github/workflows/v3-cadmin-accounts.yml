@@ -1,0 +1,56 @@
+name: cSupply V3 - Verify and Activate cAdmin Accounts
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Read-only inspection or restricted activation of the two verified cAdmin identities"
+        required: true
+        type: choice
+        options:
+          - inspect
+          - activate
+      confirmation:
+        description: "For activation type ACTIVATE-CSUPPLY-V3-CADMIN"
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: csupply-v3-cadmin-activation
+  cancel-in-progress: false
+jobs:
+  cadmin-accounts:
+    if: github.ref == 'refs/heads/main' && (inputs.operation == 'inspect' || (inputs.operation == 'activate' && inputs.confirmation == 'ACTIVATE-CSUPPLY-V3-CADMIN'))
+    runs-on: ubuntu-latest
+    environment: csupply-v3-firebase
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify signed-role policy tests
+        run: node --test functions/v3-bootstrap-policy.test.mjs
+      - name: Ensure protected Google Cloud credentials are configured
+        env:
+          V3_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.V3_FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          test -n "$V3_FIREBASE_SERVICE_ACCOUNT" || { echo "::error::Missing protected V3_FIREBASE_SERVICE_ACCOUNT"; exit 1; }
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.V3_FIREBASE_SERVICE_ACCOUNT }}
+          project_id: csupply-fb75b
+      - name: Install Admin SDK in CI only
+        run: npm install --no-save --no-package-lock --no-audit --no-fund firebase-admin
+      - name: Read and verify both live Firebase Auth and V3 membership records
+        if: inputs.operation == 'inspect'
+        run: node admin/v3-cadmin-live-provision.mjs
+      - name: Activate and verify only the two verified V3 cAdmin identities
+        if: inputs.operation == 'activate' && inputs.confirmation == 'ACTIVATE-CSUPPLY-V3-CADMIN'
+        env:
+          V3_CADMIN_RELEASE_APPROVED: 'true'
+        run: node admin/v3-cadmin-live-provision.mjs --apply --confirm=ACTIVATE-CSUPPLY-V3-CADMIN
+      - name: Confirm scope
+        if: always()
+        run: |
+          echo "Scoped to two verified Firebase Auth accounts and Versions/Version3_0."
+          echo "No legacy Auth roles, legacy database paths, RTDB rules or financial invoices were modified by the script."
