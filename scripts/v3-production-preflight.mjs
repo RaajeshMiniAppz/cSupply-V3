@@ -43,6 +43,15 @@ const report={
  candidateRejectsOldV3Claim:!canonical(candidate.rules.Versions?.[V3]||{}).includes('csupplyV3SuperAdmin'),
  legacyBranchNamesMatch:LEGACY.every(key=>Object.hasOwn(live.rules,key)),
  existingVersionsRulesPresent:Object.hasOwn(live.rules,'Versions'),
+ // Print only structural metadata/hashes, never the contents of production rules.
+ rootReadPresent:Object.hasOwn(live.rules,'.read'),
+ rootReadSha256:Object.hasOwn(live.rules,'.read')?sha(live.rules['.read']):null,
+ existingVersionsChildren:Object.keys(live.rules.Versions||{}).filter(k=>!k.startsWith('.')),
+ existingV3RulesSha256:live.rules.Versions?.[V3]?sha(live.rules.Versions[V3]):null,
+ candidateV3RulesSha256:sha(candidate.rules.Versions?.[V3]||{}),
+ preflightReason:!Object.hasOwn(live.rules,'Versions')&&live.rules['.read']===EXPECTED_ROOT
+   ?'Previous baseline matches; continue protected checks.'
+   :'Production rules have drifted or already include a Versions branch; manual legacy-compatible merge required.',
  accountChecks:[],
 };
 initializeApp({credential:applicationDefault(),projectId:PROJECT});
