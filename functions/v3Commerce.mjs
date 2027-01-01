@@ -1,7 +1,12 @@
-/** cSupply V3.16 guided commerce: trusted callable, Firebase Admin SDK only. */
+/** cSupply V3.18 guided commerce: trusted callable, Firebase Admin SDK only. */
+// V3 customer-context security: selected customer IDs are never trusted as proof
+// of membership. context() checks the caller's tenant membership and the
+// placed order transaction checks the selected customer exists and is active.
+
 import {onCall,HttpsError} from 'firebase-functions/v2/https';
 import {initializeApp,getApps} from 'firebase-admin/app';
 import {getDatabase} from 'firebase-admin/database';
+import {getAuth} from 'firebase-admin/auth';
 import {randomUUID} from 'node:crypto';
 import {isId,validateText,money,fromPaise,priceOrder,sanitizePolicy,percentage,nextInvoiceStatus} from './commerce-domain.mjs';
 if(!getApps().length)initializeApp();
@@ -68,7 +73,7 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
    const catalog=(await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/catalog`).get()).val()||{};
    const ledger=(await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/ledger`).get()).val()||{};
    const view=(records,limit=200)=>Object.fromEntries(Object.entries(records||{}).slice(-limit));
-   if(action==='getCustomerPreview'&&!ctx.admin)fail('permission-denied','Only a verified cAdmin can preview customer data');
+   if(action==='getCustomerPreview'&&!ctx.admin&&!['tenantAdmin','tenantStaff'].includes(ctx.role))fail('permission-denied','Customer context requires a V3 administrator or vendor member of this tenant');
    if(ctx.role==='customer'||action==='getCustomerPreview'){
      const customerId=action==='getCustomerPreview'?safeId(d.customerId):ctx.customerId;
      if(!customerId)fail('failed-precondition','Customer membership not assigned');
@@ -116,8 +121,12 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
  }
  if(action==='placeOrder'){
   if(ctx.vendor.status!=='active')fail('failed-precondition','Vendor must be activated before receiving orders');
-  if(ctx.role!=='customer')fail('permission-denied','Only assigned customers can place an order');
-  const customerId=ctx.customerId;if(!customerId)fail('failed-precondition','Customer account not assigned');
+  const onBehalf=ctx.admin||['tenantAdmin','tenantStaff'].includes(ctx.role);
+  if(ctx.role!=='customer'&&!onBehalf)fail('permission-denied','Customer or authorized vendor account required');
+  const customerId=onBehalf?safeId(d.customerId):ctx.customerId;
+  if(!customerId)fail('failed-precondition','Customer account not assigned');
+  const actor=onBehalf?await getAuth().getUser(ctx.uid):null;
+  const doneBy=onBehalf?{uid:ctx.uid,name:String(actor.displayName||actor.email||'Authorized user').slice(0,120),role:ctx.role}:null;
   const orderId=randomUUID().replaceAll('-',''),requestId=safeId(d.requestId),idempotencyKey='placeOrder_'+requestId;
   let error;
   // One V3 tenant transaction reserves stock AND records the order atomically.
@@ -132,9 +141,9 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
     const priced=priceOrder(d.lines,v.catalog||{},v.customerPricing?.[customerId]||{});
     for(const line of d.lines){const product=v.catalog[line.productId];if(!Number.isInteger(product.stock)||product.stock<line.quantity)throw Error('Insufficient stock for '+line.productId);product.stock-=line.quantity;}
     const response={ok:true,id:orderId,orderId,status:'placed',total:priced.total};
-    v.ledger.orders[orderId]={id:orderId,tenantId:ctx.tenantId,customerId,customerUid:ctx.uid,status:'placed',...priced,createdAt:Date.now(),createdBy:ctx.uid};
+    v.ledger.orders[orderId]={id:orderId,tenantId:ctx.tenantId,customerId,customerUid:onBehalf?null:ctx.uid,status:'placed',...priced,createdAt:Date.now(),createdBy:ctx.uid,...(onBehalf?{placedOnBehalf:true,doneBy,approvalSource:'staff_assisted'}: {})};
     v.ledger.idempotency??={};v.ledger.idempotency[idempotencyKey]=response;
-    v.ledger.events??={};v.ledger.events[orderId]=audit(ctx,'placeOrder',{id:orderId});
+    v.ledger.events??={};v.ledger.events[orderId]=audit(ctx,onBehalf?'placeOrderOnBehalf':'placeOrder',{id:orderId,customerId,...(onBehalf?{doneBy}: {})});
     return v;
    }catch(e){error=e;return;}
   },undefined,false);
@@ -191,8 +200,14 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
   allow(ctx,'order');const piId=safeId(d.piId);const settings=(await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/settings/invoice`).get()).val();if(settings?.taxConfigured!==true)fail('failed-precondition','Configure invoice tax before issuing a PI');return ledgerTxn(ctx,d.requestId,action,l=>{const pi=requireLedger(l,'proformas',piId);if(pi.status!=='draft')throw Error('Only a draft PI may be issued');const o=requireLedger(l,'orders',pi.orderId);if(o.status!=='pi_prepared')throw Error('Order is not ready');pi.status='issued';pi.issuedAt=Date.now();o.status='pi_issued';return {ok:true,piId,id:piId,status:'issued'};});
  }
  if(action==='approvePI'){
-  const piId=safeId(d.piId);if(ctx.role!=='customer')fail('permission-denied','Only the customer can approve the PI');
-  return ledgerTxn(ctx,d.requestId,action,l=>{const pi=requireLedger(l,'proformas',piId);if(pi.customerId!==ctx.customerId)throw Error('Not your PI');if(pi.status!=='issued')throw Error('PI must be issued first');pi.status='approved';pi.approvedAt=Date.now();pi.approvedBy=ctx.uid;const o=requireLedger(l,'orders',pi.orderId);o.status='pi_approved';return {ok:true,piId,id:piId,status:'approved'};});
+  const piId=safeId(d.piId);const onBehalf=(ctx.admin||['tenantAdmin','tenantStaff'].includes(ctx.role))&&d.onBehalfCustomerId!=null;
+  if(ctx.role!=='customer'&&!onBehalf)fail('permission-denied','Customer or authorized vendor member required');
+  const customerId=onBehalf?safeId(d.onBehalfCustomerId):ctx.customerId;
+  const actor=onBehalf?await getAuth().getUser(ctx.uid):null;
+  const doneBy=onBehalf?{uid:ctx.uid,name:String(actor.displayName||actor.email||'Authorized user').slice(0,120),role:ctx.role}:null;
+  return ledgerTxn(ctx,d.requestId,action,l=>{const pi=requireLedger(l,'proformas',piId);if(pi.customerId!==customerId)throw Error('PI does not belong to authorized customer');if(pi.status!=='issued')throw Error('PI must be issued first');pi.status='approved';pi.approvedAt=Date.now();pi.approvedBy=ctx.uid;
+   if(onBehalf){pi.approvedOnBehalf=true;pi.doneBy=doneBy;pi.approvalSource='staff_assisted';}
+   const o=requireLedger(l,'orders',pi.orderId);o.status='pi_approved';if(onBehalf){l.events??={};l.events[randomUUID().replaceAll('-','')]=audit(ctx,'approvePIOnBehalf',{id:piId,customerId,doneBy});}return {ok:true,piId,id:piId,status:'approved'};});
  }
  if(action==='draftInvoice'){
   allow(ctx,'order');const piId=safeId(d.piId),invoiceId=randomUUID().replaceAll('-','');

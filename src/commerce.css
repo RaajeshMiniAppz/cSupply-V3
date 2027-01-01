@@ -10,3 +10,12 @@
 @media(max-width:1120px){.v3-top{gap:12px;padding-inline:17px}.v3-top-selectors{gap:6px}.v3-top-selectors select{width:140px}}
 @media(max-width:820px){.v3-shell{grid-template-rows:auto 1fr}.v3-top{min-height:66px;flex-wrap:wrap;padding-block:9px;gap:8px}.v3-top-selectors{order:3;flex-basis:100%;justify-content:flex-start}.v3-top-selectors label{flex:1;min-width:125px}.v3-top-selectors select{flex:1;width:100%}.v3-main{grid-row:2}.v3-profile-menu{top:65px}}
 @media(max-width:430px){.v3-top-selectors{gap:6px}.v3-top-selectors label{font-size:10px}.v3-back-admin{width:100%;text-align:center}}
+
+/* V3.18 authenticated portal switching and assisted-action attribution. */
+.v3-top-selectors{flex:1 1 auto;min-width:0;gap:10px}
+.v3-top-selectors label{flex:0 1 auto;min-width:0}
+.v3-top-selectors select{width:clamp(120px,12vw,210px)}
+.v3-done-by{display:block;margin-top:5px;font-size:11px;color:#705c50;white-space:normal}
+@media(max-width:1140px){.v3-top{gap:10px}.v3-top-selectors{gap:6px}.v3-top-selectors label{font-size:10px}.v3-top-selectors select{width:130px}}
+@media(max-width:820px){.v3-top-selectors{order:3;width:100%;flex-basis:100%;gap:8px}.v3-top-selectors label{flex:1 1 30%;min-width:0;display:grid;gap:3px}.v3-top-selectors select{width:100%;max-width:100%}}
+@media(max-width:430px){.v3-top-selectors label{flex-basis:30%;font-size:10px}.v3-top-selectors select{font-size:11px;padding-inline:5px;height:37px}}
