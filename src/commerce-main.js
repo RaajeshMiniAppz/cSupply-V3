@@ -23,8 +23,8 @@ const portalOptions=()=>isAdmin()?['cAdmin','vendor','customer']:vendorIdentity(
 const isAdminPortal=()=>isAdmin()&&state.portal==='cAdmin';
 const isVendorContext=()=>isAdmin()&&state.portal==='vendor'&&Boolean(state.tenantId);
 const isCustomerPreview=()=>elevated()&&state.portal==='customer';
-const isVendor=()=>state.portal==='vendor'&&elevated()&&Boolean(state.tenantId);
-const manager=()=>isVendor()&&(state.role==='tenantAdmin'||isAdmin());
+const isVendor=()=>state.portal==='vendor'&&elevated();
+const manager=()=>isVendor()&&Boolean(state.tenantId)&&(state.role==='tenantAdmin'||isAdmin());
 const isCustomerContextReady=()=>state.portal==='customer'&&(!elevated()||Boolean(state.tenantId&&state.customerId));
 const panel=(title,content,desc='')=>`<section class="v3-panel"><div class="v3-panel-head"><h2>${title}</h2>${desc?`<p>${desc}</p>`:''}</div>${content}</section>`;
 const button=(label,action,id='',additional='')=>`<button class="v3-button" data-operation="${action}" data-id="${esc(id)}" ${additional}>${label}</button>`;
