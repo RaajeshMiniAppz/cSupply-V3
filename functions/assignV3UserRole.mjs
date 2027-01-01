@@ -7,6 +7,7 @@ import {onCall,HttpsError} from 'firebase-functions/v2/https';
 import {initializeApp,getApps} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
 import {getDatabase} from 'firebase-admin/database';
+import {isV3BootstrapEmail} from './v3-bootstrap-policy.mjs';
 if(!getApps().length)initializeApp();
 const ROOT='Versions/Version3_0';
 const id=/^[A-Za-z0-9_-]{1,128}$/;
@@ -26,6 +27,7 @@ export const assignV3UserRole=onCall({region:'asia-southeast1',enforceAppCheck:t
    if(!['customer','tenantStaff'].includes(role))throw new HttpsError('permission-denied','Only a Super Admin can appoint a Vendor Admin');
  }
  const target=await getAuth().getUser(uid);
+ if(isV3BootstrapEmail(target.email))throw new HttpsError('permission-denied','This V3 bootstrap Super Admin account cannot be reassigned');
  if(target.disabled)throw new HttpsError('failed-precondition','Target account is disabled');
  const profile=(await db.ref(`${ROOT}/profiles/${uid}`).get()).val();
  if(!profile||profile.uid!==uid||profile.email!==target.email)throw new HttpsError('failed-precondition','Complete the new V3 profile first');

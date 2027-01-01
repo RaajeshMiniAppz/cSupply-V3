@@ -2,6 +2,8 @@ import {resolveAuthorization,explainV3AccessError} from './v3-access.js';
 import {initializeApp,getApps,getApp} from 'firebase/app';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswordResetEmail,GoogleAuthProvider,signInWithPopup} from 'firebase/auth';
 import {getDatabase,ref,get,set,serverTimestamp} from 'firebase/database';
+import {getFunctions,httpsCallable} from 'firebase/functions';
+import {isV3BootstrapEmail} from './v3-bootstrap-client.js';
 import {firebaseConfig} from './firebase.js';
 import {v3Path} from './config.js';
 import {validateV3Profile,v3ProfilePath} from './v3-onboarding.js';
@@ -23,9 +25,33 @@ export function observeV3Auth(onChange){
     if(!user){emit({status:'signed-out',user:null,role:null,tenantId:null});return;}
     emit({status:'loading',user,role:null,tenantId:null});
     try{
+      // Client email matching only requests trusted bootstrap; never grants any privilege.
+      if(isV3BootstrapEmail(user.email)){
+        if(!user.emailVerified){
+          emit({status:'unassigned',user,role:null,tenantId:null,error:'Verify your email before Super Admin access can be activated.'});
+          return;
+        }
+        try{
+          const bootstrap=httpsCallable(getFunctions(app,'asia-southeast1'),'ensureV3BootstrapSuperAdmin');
+          await bootstrap({});
+          await user.getIdToken(true);
+        }catch(err){
+          const signedToken=await user.getIdTokenResult();
+          if(signedToken.claims.csupplyV3SuperAdmin!==true){
+            emit({status:'unassigned',user,role:null,tenantId:null,error:'Super Admin activation is pending. The trusted Firebase bootstrap function must be deployed.'});
+            return;
+          }
+        }
+      }
       const token=await user.getIdTokenResult();
-      // Admin identities get their role solely from a verified email and signed custom claim.
+      // Only the verified, server-signed custom claim authorizes V3 Super Admin.
       const isAdmin=user.emailVerified===true&&token.claims.csupplyV3SuperAdmin===true;
+      if(isAdmin){
+        // Do not block authorized administrators on a missing optional profile.
+        // The trusted callable has already reconciled their V3 membership.
+        emit({status:'ready',user,role:'superAdmin',tenantId:null});
+        return;
+      }
       // On a fresh V3 account, collect profile details before checking membership.
       // This must NOT depend on records in prior cSupply versions.
       const profileSnapshot=await get(ref(db,v3ProfilePath(user.uid)));
