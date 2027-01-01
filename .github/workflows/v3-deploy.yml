@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  issue_comment:
+    types: [created]
   workflow_dispatch:
     inputs:
       confirmation:
@@ -21,6 +23,9 @@ concurrency:
 jobs:
   validate:
     name: Test and build V3
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (github.event_name == 'issue_comment' && github.event.issue.number == 2 && github.event.comment.user.login == github.repository_owner && github.event.comment.body == '/deploy-v3-17-appcheck')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -72,7 +77,9 @@ jobs:
 
   deploy:
     name: Manual deploy to cPanel V3 only
-    if: github.event_name == 'workflow_dispatch' && inputs.confirmation == 'DEPLOY-V3'
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirmation == 'DEPLOY-V3') ||
+      (github.event_name == 'issue_comment' && github.event.issue.number == 2 && github.event.comment.user.login == github.repository_owner && github.event.comment.body == '/deploy-v3-17-appcheck')
     needs: validate
     runs-on: ubuntu-latest
     environment: csupply-v3
@@ -82,6 +89,8 @@ jobs:
         with:
           name: csupply-v3-site
           path: dist/
+      - name: Ensure V3.17 source was built
+        run: node -e "const p=require('./package.json'); if(p.name!=='csupply-v3-guided-commerce'||p.version!=='1.17.0')process.exit(3)"
       - name: Verify public App Check site key
         env:
           SITE_KEY: ${{ vars.VITE_V3_APPCHECK_SITE_KEY }}
@@ -129,7 +138,9 @@ jobs:
   live-smoke:
     name: Read-only deployed V3 smoke check
     needs: deploy
-    if: github.event_name == 'workflow_dispatch' && inputs.confirmation == 'DEPLOY-V3'
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirmation == 'DEPLOY-V3') ||
+      (github.event_name == 'issue_comment' && github.event.issue.number == 2 && github.event.comment.user.login == github.repository_owner && github.event.comment.body == '/deploy-v3-17-appcheck')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
