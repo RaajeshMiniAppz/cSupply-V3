@@ -1,0 +1,37 @@
+name: cSupply V3 - Deploy Super Admin Bootstrap
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type DEPLOY-V3-BOOTSTRAP to deploy only the scoped callable"
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  deploy-bootstrap:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirmation == 'DEPLOY-V3-BOOTSTRAP'
+    runs-on: ubuntu-latest
+    environment: csupply-v3-firebase
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify trusted bootstrap policy tests
+        run: node --test functions/v3-bootstrap-policy.test.mjs
+      - name: Configure trusted Google Cloud credentials
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.V3_FIREBASE_SERVICE_ACCOUNT }}
+          project_id: csupply-fb75b
+      - name: Install scoped Firebase Functions dependencies and CLI
+        run: |
+          npm --prefix functions install --no-audit --no-fund
+          npm install --no-save --no-package-lock --no-audit --no-fund firebase-tools
+      - name: Deploy only V3 Super Admin bootstrap callable
+        run: npx firebase deploy --project csupply-fb75b --config firebase.v3-functions.json --only functions:ensureV3BootstrapSuperAdmin --non-interactive
+      - name: Confirm production boundary
+        run: |
+          echo "Deployed only ensureV3BootstrapSuperAdmin."
+          echo "No RTDB rule publication, Auth user provisioning or older cSupply deployment was requested."
