@@ -13,7 +13,7 @@ test.beforeEach(async ({page}) => {
 
 test('home presents visible customer actions and correct V3 version', async ({page},testInfo) => {
   await expect(page.getByRole('heading', {name:/Everything your business needs/i})).toBeVisible();
-  await expect(page.locator('footer')).toContainText('V3.14');
+  await expect(page.locator('footer')).toContainText('V3.15');
   await expect(page.locator('footer')).toContainText('No live transactions');
   await page.screenshot({path: testInfo.outputPath('home.png'),fullPage:true});
 });
@@ -31,7 +31,7 @@ test('orders and account routes render', async ({page}) => {
   await page.locator('.quick-actions button[data-view="orders"]').click();
   await expect(page.getByRole('heading',{name:'Every order, in one place.'})).toBeVisible();
   await expect(page.getByText('DEMO-ORD-0001').first()).toBeVisible();
-  await page.locator('nav.sidebar button[data-view="account"]').click({force:true});
+  await page.locator(`nav.${await page.locator('nav.sidebar').isVisible()?'sidebar':'mobile-nav'} button[data-view="account"]`).click();
   await expect(page.getByRole('heading',{name:'Your workspace.'})).toBeVisible();
   await expect(page.getByText('/Versions/Version3_0')).toBeVisible();
 });

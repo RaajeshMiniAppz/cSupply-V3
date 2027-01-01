@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
+test('demo data is isolated and reversible',()=>{const x=JSON.parse(readFileSync(new URL('./v3-demo-20270101.json',import.meta.url)));assert.equal(x._meta.isDemo,true);assert.equal(x._meta.datasetId,'v3-demo-20270101');assert.equal(x._meta.removableAsSingleSubtree,true);for(const group of ['vendors','catalog','orders','documents'])assert.ok(Object.keys(x[group]).length>0);for(const p of Object.values(x.orders))assert.equal(p.isDemo,true);});
