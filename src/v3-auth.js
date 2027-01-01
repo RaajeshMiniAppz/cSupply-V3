@@ -4,6 +4,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswo
 import {getDatabase,ref,get,set,serverTimestamp} from 'firebase/database';
 import {getFunctions,httpsCallable} from 'firebase/functions';
 import {isV3BootstrapEmail} from './v3-bootstrap-client.js';
+import {configureV3AppCheck} from './v3-app-check.js';
 import {firebaseConfig} from './firebase.js';
 import {v3Path} from './config.js';
 import {validateV3Profile,v3ProfilePath} from './v3-onboarding.js';
@@ -11,6 +12,7 @@ import {validateV3Profile,v3ProfilePath} from './v3-onboarding.js';
 // All remote RTDB requests in this module are confined to the designated V3 root.
 // An email match, role preview, or client-controlled membership object NEVER grants admin rights.
 const app=getApps().some(a=>a.name==='csupply-v3')?getApp('csupply-v3'):initializeApp(firebaseConfig,'csupply-v3');
+const v3AppCheckEnabled=configureV3AppCheck(app,import.meta.env.VITE_V3_APPCHECK_SITE_KEY||'');
 export const auth=getAuth(app);
 const db=getDatabase(app);
 const membershipKey=uid=>{if(!/^[A-Za-z0-9_-]{1,128}$/.test(uid))throw Error('Invalid user ID');return v3Path(`memberships/${uid}`)};
@@ -32,6 +34,7 @@ export function observeV3Auth(onChange){
           return;
         }
         try{
+          if(!v3AppCheckEnabled)throw Error('V3 App Check is not configured');
           const bootstrap=httpsCallable(getFunctions(app,'asia-southeast1'),'ensureV3BootstrapSuperAdmin');
           await bootstrap({});
           await user.getIdToken(true);
