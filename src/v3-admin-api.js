@@ -34,6 +34,13 @@ export function upsertV3Vendor(access,{tenantId,name}){
  if(!/^[a-zA-Z0-9_-]{1,96}$/.test(tenantId||'')||typeof name!=='string'||name.trim().length<2||name.trim().length>120)throw Error('Invalid vendor');
  return callAuthorized(access,'manageV3Tenant',{action:'create',tenantId,name:name.trim()});
 }
+export const V3_DEMO_DATASET_ID='v3-demo-20270101';
+export async function manageV3DemoDataset(access,action){
+ if(!['status','seed','delete'].includes(action))throw new Error('Unsupported demo-data action');
+ return callAuthorized(access,'manageV3DemoData',{
+   action,...(action==='status'?{}:{confirm:V3_DEMO_DATASET_ID})
+ });
+}
 export function setV3VendorStatus(access,{tenantId,status}){
  if(!/^[a-zA-Z0-9_-]{1,96}$/.test(tenantId||'')||!['active','suspended'].includes(status))throw Error('Invalid vendor status');
  return callAuthorized(access,'manageV3Tenant',{action:'status',tenantId,status});
