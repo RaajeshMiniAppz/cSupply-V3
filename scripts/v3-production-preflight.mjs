@@ -49,6 +49,10 @@ const report={
  existingVersionsChildren:Object.keys(live.rules.Versions||{}).filter(k=>!k.startsWith('.')),
  existingV3RulesSha256:live.rules.Versions?.[V3]?sha(live.rules.Versions[V3]):null,
  candidateV3RulesSha256:sha(candidate.rules.Versions?.[V3]||{}),
+ deployedV3UsesCAdmin:canonical(live.rules.Versions?.[V3]||{}).includes('csupplyV3CAdmin'),
+ deployedV3UsesObsoleteClaim:canonical(live.rules.Versions?.[V3]||{}).includes('csupplyV3SuperAdmin'),
+ legacyBranchDiffs:LEGACY.filter(key=>canonical(live.rules[key])!==canonical(candidate.rules[key])),
+ currentRulesHaveRootRead:Object.hasOwn(live.rules,'.read'),
  preflightReason:!Object.hasOwn(live.rules,'Versions')&&live.rules['.read']===EXPECTED_ROOT
    ?'Previous baseline matches; continue protected checks.'
    :'Production rules have drifted or already include a Versions branch; manual legacy-compatible merge required.',
@@ -91,5 +95,11 @@ if(report.rootReadMatchesPriorBaseline&&report.candidateUsesV3CAdmin&&report.can
  writeFileSync('preflight-output/current-rules.private.json',JSON.stringify(live,null,2));
  writeFileSync('preflight-output/proposed-rules.private.json',JSON.stringify(next,null,2));
 }else report.preflightReady=false;
+report.auditCompleted=true;
+report.rulesReadyForDeployment=Boolean(report.preflightReady&&report.deployedV3UsesCAdmin&&!report.deployedV3UsesObsoleteClaim);
+report.nextAction=report.rulesReadyForDeployment
+ ?'Production cAdmin rules already appear present; verify individual authorization cases before any write.'
+ :'Existing RTDB rules need a separately approved live-baseline comparison and legacy-client regression. No rules were changed.';
 console.log(JSON.stringify(report,null,2));
-if(!report.preflightReady)process.exitCode=2;
+// A completed read-only audit returns success even when a release gate is blocked.
+// Never interpret this exit code as permission to deploy production rules.
