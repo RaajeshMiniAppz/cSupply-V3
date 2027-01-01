@@ -7,7 +7,7 @@ test('cAdmin sees cAdmin, Vendor and Customer portals with vendor/customer selec
  assert.match(ui,/id="v3-top-portal"/);
  assert.match(ui,/id="v3-top-vendor"/);
  assert.match(ui,/id="v3-top-customer"/);
- assert.match(ui,/portalOptions\(\)=>isAdmin\(\)\?\['cAdmin','vendor','customer'\]/);
+ assert.match(ui,/portalOptions=\(\)=>isAdmin\(\)\?\['cAdmin','vendor','customer'\]/);
 });
 test('Vendor Admin and Staff see Vendor and Customer portals only in their tenant',()=>{
  assert.match(ui,/vendorIdentity\(\)\?\['vendor','customer'\]/);
