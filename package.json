@@ -1,6 +1,6 @@
 {
   "name": "csupply-v3-guided-commerce",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "private": true,
   "type": "module",
   "scripts": {

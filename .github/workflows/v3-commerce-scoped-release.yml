@@ -31,7 +31,7 @@ jobs:
       - name: Verify intended release and source integrity
         run: |
           set -euo pipefail
-          node -e "const p=require('./package.json'); if(p.name!=='csupply-v3-guided-commerce'||p.version!=='1.17.0')process.exit(3)"
+          node -e "const p=require('./package.json'); if(p.name!=='csupply-v3-guided-commerce'||p.version!=='1.18.0')process.exit(3)"
           test -f functions/v3Commerce.mjs
           test -f functions/commerce-domain.mjs
           node --check functions/v3Commerce.mjs
