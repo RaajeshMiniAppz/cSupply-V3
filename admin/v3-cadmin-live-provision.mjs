@@ -77,7 +77,11 @@ for(const row of checked){
  const user=await auth.getUser(row.user.uid);
  const membership=(await db.ref(ROOT+'/memberships/'+row.user.uid).get()).val();
  const profile=(await db.ref(ROOT+'/profiles/'+row.user.uid).get()).val();
- final.push({email:row.email,user,membership,profile});
+ final.push({email:row.email,user,membership,profile,ready:
+  user.customClaims?.csupplyV3CAdmin===true &&
+  user.customClaims?.csupplyV3SuperAdmin===undefined &&
+  membership?.active===true && membership?.role==='cAdmin' && membership?.tenantId==null &&
+  (!profile||profile.status==='active')});
 }
 const summary=final.map(status);
 console.log(JSON.stringify({mode:'verified-after-apply',accounts:summary},null,2));
