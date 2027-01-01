@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 test('guest sees clear V3 identity and login in profile menu',async({page})=>{
  await page.goto('/v3/');await expect(page.getByRole('heading',{name:/Everything your business needs/i})).toBeVisible();
- await page.getByRole('button',{name:'My profile'}).click();
+ await page.getByRole('button',{name:'My profile',exact:true}).click();
  await expect(page.getByRole('button',{name:'Continue with Google'})).toBeVisible();
  await expect(page.locator('form#v3-login-form')).toBeVisible();
 });
