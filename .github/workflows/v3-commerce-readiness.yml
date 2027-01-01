@@ -1,0 +1,36 @@
+name: cSupply V3 - Production Commerce Backend Readiness
+on:
+  workflow_dispatch:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+jobs:
+  check-backend:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' && github.event.issue.number == 2 &&
+       github.event.comment.user.login == github.repository_owner &&
+       github.event.comment.body == '/check-v3-commerce')
+    runs-on: ubuntu-latest
+    environment: csupply-v3-firebase
+    steps:
+      - uses: actions/checkout@v4
+      - name: Authorize Firebase read-only diagnostics
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.V3_FIREBASE_SERVICE_ACCOUNT }}
+          project_id: csupply-fb75b
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Inspect V3 commerce callable only
+        run: |
+          set -euo pipefail
+          gcloud functions describe v3Commerce \
+            --gen2 --region=asia-southeast1 --project=csupply-fb75b --format=json > /tmp/v3-commerce-function.json
+          node --input-type=module -e '
+            import {readFileSync} from "node:fs";
+            const info=JSON.parse(readFileSync("/tmp/v3-commerce-function.json","utf8"));
+            console.log("V3 commerce function state:",info.state);
+            if(info.state!=="ACTIVE")process.exit(2);
+            console.log("Scoped V3 commerce function is deployed; this check made no mutations.");
+          '
