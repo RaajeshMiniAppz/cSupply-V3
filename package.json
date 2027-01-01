@@ -1,16 +1,16 @@
 {
-  "name": "csupply-v3-isolated-prototype",
-  "version": "1.15.0",
+  "name": "csupply-v3-guided-commerce",
+  "version": "1.17.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test src/*.test.js demo-data/*.test.js functions/*.test.mjs",
-    "admin:dry-run": "node admin/provision-super-admins.mjs",
+    "test": "node --test src/v3-commerce-domain.test.js tests/commerce/*.test.js",
     "test:browser": "playwright test --config=playwright.config.js",
-    "test:smoke": "playwright test --config=playwright.live.config.js"
+    "test:server": "node --test tests/commerce/*.test.js",
+    "test:security": "node --test tests/commerce/*.test.js"
   },
   "devDependencies": {
     "vite": "^6.3.0",

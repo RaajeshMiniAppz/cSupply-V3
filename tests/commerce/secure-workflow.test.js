@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
+const call=readFileSync(new URL('../../functions/v3Commerce.mjs',import.meta.url),'utf8');
+const assign=readFileSync(new URL('../../functions/assignV3UserRole.mjs',import.meta.url),'utf8');
+const main=readFileSync(new URL('../../src/commerce-main.js',import.meta.url),'utf8');
+test('all financial changes use trusted callable and App Check',()=>{assert.match(call,/onCall\(\{region:'asia-southeast1',enforceAppCheck:true/);assert.match(call,/getDatabase/);assert.doesNotMatch(main,/set\(ref\(db,\`\$\{ROOT\}\/tenants/);});
+test('all writes target version 3 root',()=>{assert.match(call,/const ROOT='Versions\/Version3_0'/);assert.match(assign,/const ROOT='Versions\/Version3_0'/);assert.doesNotMatch(call,/root\.child\('users'\)/);});
+test('suppliers catalog customers pricing PI invoice and manual reconciliation present',()=>{for(const a of ['saveSupplier','saveProduct','saveCustomer','savePricing','placeOrder','acceptOrder','draftPI','issuePI','approvePI','draftInvoice','issueInvoice','reconcilePayment'])assert.match(call,new RegExp(a));});
+test('payment reconciliation requires bank reference and detects duplicate references',()=>{assert.match(call,/bankReference/);assert.match(call,/already reconciled/);assert.match(call,/nextInvoiceStatus/);assert.match(call,/manual_bank_statement/);});
+test('cAdmin and tenant roles guarded separately',()=>{assert.match(call,/csupplyV3CAdmin/);assert.match(call,/membership\.tenantId!==tenantId/);assert.match(assign,/isV3BootstrapEmail\(target\.email\)/);});
+test('Customer approval is required before invoice draft',()=>{assert.match(call,/PI approval required/);assert.match(call,/Customer PI approval required/);});

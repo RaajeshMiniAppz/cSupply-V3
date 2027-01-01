@@ -1,3 +1,6 @@
-// Only the reviewed V3 bootstrap function is exported for this deployment unit.
-// Other V3 callables require separate review and activation.
+// Scoped V3 callables. Deploy only with reviewed V3 environment configuration.
+export {v3Commerce} from './v3Commerce.mjs';
+export {assignV3UserRole} from './assignV3UserRole.mjs';
+export {manageV3Tenant} from './manageV3Tenant.mjs';
 export {ensureV3BootstrapCAdmin} from './ensureV3BootstrapCAdmin.mjs';
+export {manageV3DemoData} from './manageV3DemoData.mjs';

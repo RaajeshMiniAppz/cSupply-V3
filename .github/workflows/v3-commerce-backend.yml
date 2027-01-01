@@ -1,0 +1,35 @@
+name: cSupply V3.16 - Deploy Scoped Commerce Functions
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        required: true
+        description: 'Type DEPLOY-V3-COMMERCE after rules/App Check checks and approvals'
+        type: string
+permissions:
+  contents: read
+jobs:
+  deploy:
+    if: inputs.confirmation == 'DEPLOY-V3-COMMERCE'
+    environment: csupply-v3-firebase
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - name: Verify protected credentials
+        env:
+          FIREBASE_CREDENTIALS: ${{ secrets.V3_FIREBASE_SERVICE_ACCOUNT }}
+        run: test -n "$FIREBASE_CREDENTIALS" || (echo 'Missing V3_FIREBASE_SERVICE_ACCOUNT' && exit 1)
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.V3_FIREBASE_SERVICE_ACCOUNT }}
+          project_id: csupply-fb75b
+      - name: Install scoped V3 dependencies
+        run: |
+          npm --prefix functions install --no-audit --no-fund
+          npm install --no-save --no-package-lock firebase-tools
+      - name: Deploy reviewed V3 Functions only
+        run: npx firebase deploy --config firebase.v3-functions.json --project csupply-fb75b --only functions:csupply-v3:v3Commerce,functions:csupply-v3:assignV3UserRole,functions:csupply-v3:manageV3Tenant,functions:csupply-v3:ensureV3BootstrapCAdmin,functions:csupply-v3:manageV3DemoData --non-interactive
