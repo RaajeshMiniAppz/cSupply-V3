@@ -1,0 +1,221 @@
+/** cSupply V3.16 guided commerce: trusted callable, Firebase Admin SDK only. */
+import {onCall,HttpsError} from 'firebase-functions/v2/https';
+import {initializeApp,getApps} from 'firebase-admin/app';
+import {getDatabase} from 'firebase-admin/database';
+import {randomUUID} from 'node:crypto';
+import {isId,validateText,money,fromPaise,priceOrder,sanitizePolicy,percentage,nextInvoiceStatus} from './commerce-domain.mjs';
+if(!getApps().length)initializeApp();
+const ROOT='Versions/Version3_0';
+const cAdmin=auth=>auth.token.email_verified===true && auth.token.csupplyV3CAdmin===true;
+const roles={catalog:['tenantStaff','tenantAdmin'],settings:['tenantAdmin'],finance:['tenantAdmin'],order:['tenantStaff','tenantAdmin']};
+const fail=(code,message)=>{throw new HttpsError(code,message)};
+const allow=(ctx,perm)=>{if(!ctx.admin&&!roles[perm]?.includes(ctx.role))fail('permission-denied','Insufficient V3 role for this operation')};
+async function context(auth,tenantId){
+ if(!auth)fail('unauthenticated','Sign in required');if(!isId(tenantId))fail('invalid-argument','Invalid vendor ID');
+ const db=getDatabase(),admin=cAdmin(auth);
+ const membership=admin?null:(await db.ref(`${ROOT}/memberships/${auth.uid}`).get()).val();
+ if(!admin&&(!membership||membership.active!==true||membership.tenantId!==tenantId||!['customer','tenantStaff','tenantAdmin'].includes(membership.role)))fail('permission-denied','Not authorized for this vendor');
+ const vendor=(await db.ref(`${ROOT}/tenants/${tenantId}`).get()).val();
+ if(!vendor)fail('failed-precondition','Vendor not found');
+ return {db,admin,role:admin?'cAdmin':membership.role,customerId:membership?.customerId||null,uid:auth.uid,tenantId,vendor};
+}
+function audit(ctx,action,details={}){return {action,actorUid:ctx.uid,at:Date.now(),...details};}
+function safeId(id){if(!isId(id))fail('invalid-argument','Invalid record identifier');return id;}
+async function createOrUpdate(ctx,collection,id,body,{createOnly=false}={}){
+ safeId(id);const path=`${ROOT}/tenants/${ctx.tenantId}/${collection}/${id}`;
+ const record={...body,updatedBy:ctx.uid,updatedAt:Date.now()};
+ const tx=await ctx.db.ref(path).transaction(old=>createOnly&&old!==null?undefined:{...old,...record},undefined,false);
+ if(!tx.committed)fail('already-exists','Record exists');
+ await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/activity`).push(audit(ctx,'upsert'+collection,{id}));
+ return {ok:true,id};
+}
+async function ledgerTxn(ctx,requestId,action,mutate){
+ safeId(requestId);const path=`${ROOT}/tenants/${ctx.tenantId}/ledger`;
+ const ref=ctx.db.ref(path);const idempotentKey=action+'_'+requestId;
+ let answer=null,err=null;
+ const tx=await ref.transaction(current=>{
+  const data=current||{orders:{},proformas:{},invoices:{},payments:{},idempotency:{},events:{}};
+  if(data.idempotency?.[idempotentKey]){answer=data.idempotency[idempotentKey];return;} // replay => no changes
+  try{
+   const result=mutate(data);answer=result;
+   data.idempotency??={};data.idempotency[idempotentKey]=result;
+   data.events??={};data.events[randomUUID().replaceAll('-','')]=audit(ctx,action,{id:result.id||result.invoiceId||result.orderId||''});
+   return data;
+  }catch(e){err=e;return;}
+ },undefined,false);
+ if(err)fail('failed-precondition',err.message);
+ if(!tx.committed){const existed=(await ref.child('idempotency/'+idempotentKey).get()).val();if(existed)return existed;fail('aborted','Record changed concurrently; please retry');}
+ return answer;
+}
+function requireLedger(x,name,id){const v=x[name]?.[id];if(!v)throw Error(`${name} record not found`);return v;}
+const req=x=>{if(!x||typeof x!=='object'||Array.isArray(x))fail('invalid-argument','Invalid input');return x;};
+export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,timeoutSeconds:90,memory:'256MiB'},async request=>{
+ const d=req(request.data),action=validateText(d.action,50);
+ if(action==='getAdminWorkspace'){
+   if(!request.auth||!cAdmin(request.auth))fail('permission-denied','cAdmin required');
+   const db=getDatabase();const profiles=(await db.ref(ROOT+'/profiles').get()).val()||{};
+   const audit=(await db.ref(ROOT+'/roleAudit').limitToLast(100).get()).val()||{};
+   return {profiles:Object.fromEntries(Object.entries(profiles).slice(-250)),audit};
+ }
+ if(action==='listVendors'){
+   if(!request.auth||!cAdmin(request.auth))fail('permission-denied','cAdmin required');
+   const data=(await getDatabase().ref(ROOT+'/tenants').get()).val()||{};
+   return {vendors:Object.fromEntries(Object.entries(data).slice(0,100).map(([id,x])=>[id,{id,name:x.name,status:x.status}]))};
+ }
+ const ctx=await context(request.auth,d.tenantId);
+ if(ctx.vendor.status==='suspended'&&!ctx.admin&&action!=='getWorkspace')fail('failed-precondition','Vendor operations suspended');
+ if(action==='getWorkspace'||action==='getCustomerPreview'){
+   const catalog=(await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/catalog`).get()).val()||{};
+   const ledger=(await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/ledger`).get()).val()||{};
+   const view=(records,limit=200)=>Object.fromEntries(Object.entries(records||{}).slice(-limit));
+   if(action==='getCustomerPreview'&&!ctx.admin)fail('permission-denied','Only a verified cAdmin can preview customer data');
+   if(ctx.role==='customer'||action==='getCustomerPreview'){
+     const customerId=action==='getCustomerPreview'?safeId(d.customerId):ctx.customerId;
+     if(!customerId)fail('failed-precondition','Customer membership not assigned');
+     if(action==='getCustomerPreview'){const customer=await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/customers/${customerId}`).get();if(!customer.exists())fail('not-found','Customer is not registered with this vendor');}
+     const policy=(await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/customerPricing/${customerId}`).get()).val()||{};
+     const visibleCatalog={};for(const [id,p] of Object.entries(catalog))if(p.active===true){
+       try{visibleCatalog[id]={...p,...priceOrder([{productId:id,quantity:1}],{[id]:p},policy).lines[0]};}catch{}
+     }
+     const matching=(coll)=>view(Object.fromEntries(Object.entries(coll||{}).filter(([,v])=>v.customerId===customerId)));
+     const orders=matching(ledger.orders),proformas=matching(ledger.proformas),invoices=matching(ledger.invoices);
+     return {role:'customer',preview:action==='getCustomerPreview',tenantId:ctx.tenantId,customerId,catalog:visibleCatalog,orders,proformas,invoices,payments:{},suppliers:{},customers:{},pricing:{}};
+   }
+   const allProfiles=ctx.role==='tenantAdmin'?(await ctx.db.ref(ROOT+'/profiles').get()).val()||{}:{};
+   const pendingProfiles=Object.fromEntries(Object.entries(allProfiles).filter(([,p])=>p.status==='pending'&&String(p.requestedVendor||'').trim().toLowerCase()===String(ctx.vendor.name||'').trim().toLowerCase()).slice(0,100));
+   return {role:ctx.role,tenantId:ctx.tenantId,pendingProfiles,catalog:view(catalog),suppliers:view((await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/suppliers`).get()).val()),customers:view((await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/customers`).get()).val()),pricing:ctx.role==='tenantAdmin'||ctx.admin?view((await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/customerPricing`).get()).val()):{},orders:view(ledger.orders),proformas:view(ledger.proformas),invoices:view(ledger.invoices),payments:ctx.role==='tenantAdmin'||ctx.admin?view(ledger.payments):{},settings:view((await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/settings`).get()).val())};
+ }
+ if(action==='saveSupplier'){
+  allow(ctx,'catalog');const supplierId=safeId(d.id||randomUUID().replaceAll('-',''));
+  const name=validateText(d.name,160),email=d.email?validateText(d.email,160):'';
+  return createOrUpdate(ctx,'suppliers',supplierId,{id:supplierId,name,email,phone:String(d.phone||'').slice(0,25),status:d.status==='inactive'?'inactive':'active'});
+ }
+ if(action==='saveProduct'){
+  allow(ctx,'catalog');const id=safeId(d.id||randomUUID().replaceAll('-',''));
+  const mrp=fromPaise(money(Number(d.mrp))),salePrice=fromPaise(money(Number(d.salePrice??d.mrp)));
+  if(salePrice>mrp)fail('invalid-argument','Discounted price must not exceed MRP');
+  const taxPercent=percentage(Number(d.taxPercent??0));
+  const supplierId=d.supplierId?String(d.supplierId):'';
+  if(supplierId){safeId(supplierId);const supplier=await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/suppliers/${supplierId}`).get();if(!supplier.exists())fail('invalid-argument','Select an existing supplier');}
+  return createOrUpdate(ctx,'catalog',id,{id,name:validateText(d.name,160),category:validateText(d.category||'General',80),description:String(d.description||'').slice(0,500),unit:validateText(d.unit||'piece',30),mrp,salePrice,taxPercent,supplierId,active:d.active!==false,stock:Number.isInteger(d.stock)&&d.stock>=0?d.stock:0});
+ }
+ if(action==='saveCustomer'){
+  allow(ctx,'settings');const id=safeId(d.id||randomUUID().replaceAll('-',''));
+  return createOrUpdate(ctx,'customers',id,{id,name:validateText(d.name,160),email:d.email?validateText(d.email,160):'',status:d.status==='inactive'?'inactive':'active'});
+ }
+ if(action==='savePricing'){
+  allow(ctx,'settings');const customerId=safeId(d.customerId);
+  const cust=await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/customers/${customerId}`).get();if(!cust.exists())fail('not-found','Customer not registered with this vendor');
+  const policy=sanitizePolicy({defaultDiscountPercent:Number(d.defaultDiscountPercent||0),productDiscounts:d.productDiscounts||{}});
+  const catalog=(await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/catalog`).get()).val()||{};
+  for(const id of Object.keys(policy.productDiscounts))if(!catalog[id])fail('invalid-argument','Unknown product '+id);
+  return createOrUpdate(ctx,'customerPricing',customerId,{...policy,customerId});
+ }
+ if(action==='configureTax'){
+  allow(ctx,'finance');return createOrUpdate(ctx,'settings','invoice',{taxConfigured:true,taxMode:'product',currency:'INR',invoicePrefix:validateText(d.invoicePrefix||'INV',12)});
+ }
+ if(action==='placeOrder'){
+  if(ctx.vendor.status!=='active')fail('failed-precondition','Vendor must be activated before receiving orders');
+  if(ctx.role!=='customer')fail('permission-denied','Only assigned customers can place an order');
+  const customerId=ctx.customerId;if(!customerId)fail('failed-precondition','Customer account not assigned');
+  const orderId=randomUUID().replaceAll('-',''),requestId=safeId(d.requestId),idempotencyKey='placeOrder_'+requestId;
+  let error;
+  // One V3 tenant transaction reserves stock AND records the order atomically.
+  // Concurrency is serialized per tenant for this first release; partition ledgers at scale.
+  const root=ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}`);
+  const tx=await root.transaction(v=>{
+   if(!v)return;
+   v.ledger??={orders:{},proformas:{},invoices:{},payments:{},idempotency:{},events:{}};
+   if(v.ledger.idempotency?.[idempotencyKey])return;
+   try{
+    if(v.customers?.[customerId]?.status!=='active')throw Error('Customer is not active');
+    const priced=priceOrder(d.lines,v.catalog||{},v.customerPricing?.[customerId]||{});
+    for(const line of d.lines){const product=v.catalog[line.productId];if(!Number.isInteger(product.stock)||product.stock<line.quantity)throw Error('Insufficient stock for '+line.productId);product.stock-=line.quantity;}
+    const response={ok:true,id:orderId,orderId,status:'placed',total:priced.total};
+    v.ledger.orders[orderId]={id:orderId,tenantId:ctx.tenantId,customerId,customerUid:ctx.uid,status:'placed',...priced,createdAt:Date.now(),createdBy:ctx.uid};
+    v.ledger.idempotency??={};v.ledger.idempotency[idempotencyKey]=response;
+    v.ledger.events??={};v.ledger.events[orderId]=audit(ctx,'placeOrder',{id:orderId});
+    return v;
+   }catch(e){error=e;return;}
+  },undefined,false);
+  if(error)fail('failed-precondition',error.message);
+  if(!tx.committed){const previous=(await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/ledger/idempotency/${idempotencyKey}`).get()).val();if(previous)return previous;fail('aborted','Order could not be committed; retry');}
+  return tx.snapshot.val().ledger.idempotency[idempotencyKey];
+ }
+ if(action==='updateOrder'||action==='cancelOrder'){
+  allow(ctx,'order');const orderId=safeId(d.orderId),requestId=safeId(d.requestId),reason=validateText(d.reason,500,10);
+  const key=action+'_'+requestId,root=ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}`),now=Date.now();let error;
+  const tx=await root.transaction(t=>{
+    if(!t)return;
+    t.ledger??={};t.ledger.idempotency??={};if(t.ledger.idempotency[key])return;
+    try{
+      const o=t.ledger.orders?.[orderId];if(!o)throw Error('Order not found');
+      if(!['placed','accepted'].includes(o.status))throw Error('Order cannot be changed after PI preparation');
+      let result;
+      if(action==='cancelOrder'){
+        for(const l of o.lines){const product=t.catalog?.[l.productId];if(product)product.stock=(Number(product.stock)||0)+l.quantity;}
+        o.status='cancelled';o.cancelledBy=ctx.uid;o.cancelledAt=now;o.cancelReason=reason;
+        result={ok:true,orderId,status:'cancelled'};
+      }else{
+        const adjusted=priceOrder(d.lines,t.catalog||{},t.customerPricing?.[o.customerId]||{});
+        const previously=Object.fromEntries(o.lines.map(l=>[l.productId,l.quantity]));
+        const quantities=Object.fromEntries(d.lines.map(l=>[l.productId,l.quantity]));
+        for(const [id,qty] of Object.entries(quantities)){
+          const product=t.catalog[id];const prior=previously[id]||0;
+          if(!Number.isInteger(product.stock)||product.stock+prior<qty)throw Error('Insufficient stock for '+id);
+        }
+        for(const [id,prior] of Object.entries(previously))if(t.catalog[id])t.catalog[id].stock+=prior;
+        for(const [id,qty] of Object.entries(quantities))t.catalog[id].stock-=qty;
+        o.revisions??=[];o.revisions.push({at:now,actorUid:ctx.uid,reason,priorTotal:o.total});
+        o.lines=adjusted.lines;o.subtotal=adjusted.subtotal;o.tax=adjusted.tax;o.total=adjusted.total;
+        result={ok:true,orderId,status:o.status,total:o.total};
+      }
+      t.ledger.idempotency[key]=result;t.ledger.events??={};t.ledger.events[randomUUID().replaceAll('-','')]=audit(ctx,action,{id:orderId,reason});return t;
+    }catch(e){error=e;return;}
+  },undefined,false);
+  if(error)fail('failed-precondition',error.message);
+  if(!tx.committed){const prior=(await root.child('ledger/idempotency/'+key).get()).val();if(prior)return prior;fail('aborted','Concurrent order change; retry');}
+  return tx.snapshot.val().ledger.idempotency[key];
+ }
+ if(action==='acceptOrder'){
+  allow(ctx,'order');const orderId=safeId(d.orderId);
+  return ledgerTxn(ctx,d.requestId,action,l=>{const o=requireLedger(l,'orders',orderId);if(o.status!=='placed')throw Error('Only placed orders can be accepted');o.status='accepted';o.acceptedAt=Date.now();return {ok:true,orderId,status:o.status};});
+ }
+ if(action==='draftPI'){
+  allow(ctx,'order');const orderId=safeId(d.orderId),piId=randomUUID().replaceAll('-','');
+  return ledgerTxn(ctx,d.requestId,action,l=>{const o=requireLedger(l,'orders',orderId);if(o.status!=='accepted')throw Error('Accept the order first');
+   l.proformas??={};l.proformas[piId]={id:piId,orderId,customerId:o.customerId,total:o.total,subtotal:o.subtotal,tax:o.tax,lines:o.lines,status:'draft',currency:'INR',createdAt:Date.now()};o.status='pi_prepared';o.piId=piId;
+   return {ok:true,piId,id:piId,status:'draft'};});
+ }
+ if(action==='issuePI'){
+  allow(ctx,'order');const piId=safeId(d.piId);const settings=(await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/settings/invoice`).get()).val();if(settings?.taxConfigured!==true)fail('failed-precondition','Configure invoice tax before issuing a PI');return ledgerTxn(ctx,d.requestId,action,l=>{const pi=requireLedger(l,'proformas',piId);if(pi.status!=='draft')throw Error('Only a draft PI may be issued');const o=requireLedger(l,'orders',pi.orderId);if(o.status!=='pi_prepared')throw Error('Order is not ready');pi.status='issued';pi.issuedAt=Date.now();o.status='pi_issued';return {ok:true,piId,id:piId,status:'issued'};});
+ }
+ if(action==='approvePI'){
+  const piId=safeId(d.piId);if(ctx.role!=='customer')fail('permission-denied','Only the customer can approve the PI');
+  return ledgerTxn(ctx,d.requestId,action,l=>{const pi=requireLedger(l,'proformas',piId);if(pi.customerId!==ctx.customerId)throw Error('Not your PI');if(pi.status!=='issued')throw Error('PI must be issued first');pi.status='approved';pi.approvedAt=Date.now();pi.approvedBy=ctx.uid;const o=requireLedger(l,'orders',pi.orderId);o.status='pi_approved';return {ok:true,piId,id:piId,status:'approved'};});
+ }
+ if(action==='draftInvoice'){
+  allow(ctx,'order');const piId=safeId(d.piId),invoiceId=randomUUID().replaceAll('-','');
+  return ledgerTxn(ctx,d.requestId,action,l=>{const pi=requireLedger(l,'proformas',piId);if(pi.status!=='approved')throw Error('Customer PI approval required');const o=requireLedger(l,'orders',pi.orderId);if(o.invoiceId)throw Error('Invoice already exists for this order');
+    // Tax is taken from the product snapshot; no unilateral edits after PI approval.
+    const subtotal=money(pi.subtotal);const taxes=money(pi.tax);
+    l.invoices??={};l.invoices[invoiceId]={id:invoiceId,piId,orderId:pi.orderId,customerId:pi.customerId,lines:pi.lines,subtotal:pi.total,tax:fromPaise(taxes),total:fromPaise(subtotal+taxes),receivedPaise:0,status:'draft',currency:'INR',createdAt:Date.now()};
+    o.invoiceId=invoiceId;o.status='invoiced';return {ok:true,id:invoiceId,invoiceId,status:'draft',total:fromPaise(subtotal+taxes)};});
+ }
+ if(action==='issueInvoice'){
+  allow(ctx,'finance');const invoiceId=safeId(d.invoiceId);
+  const tax=(await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/settings/invoice`).get()).val();if(tax?.taxConfigured!==true)fail('failed-precondition','Configure and verify tax settings before issuing an invoice');
+  return ledgerTxn(ctx,d.requestId,action,l=>{const i=requireLedger(l,'invoices',invoiceId);if(i.status!=='draft')throw Error('Only a draft invoice can be issued');i.status='issued';i.issuedAt=Date.now();i.issuedBy=ctx.uid;i.reference='INV-'+ctx.tenantId+'-'+invoiceId.slice(0,8).toUpperCase();return {ok:true,id:invoiceId,invoiceId,status:'issued',reference:i.reference};});
+ }
+ if(action==='reconcilePayment'){
+  allow(ctx,'finance');const invoiceId=safeId(d.invoiceId);const amountPaise=money(Number(d.amount));if(amountPaise<=0)fail('invalid-argument','Payment amount must be positive');
+  const bankReference=validateText(d.bankReference,100,4).replace(/\s+/g,'').toUpperCase(),receivedAt=validateText(d.receivedAt,35,8);if(Number.isNaN(Date.parse(receivedAt)))fail('invalid-argument','Invalid payment date');
+  const paymentId=randomUUID().replaceAll('-','');
+  return ledgerTxn(ctx,d.requestId,action,l=>{const i=requireLedger(l,'invoices',invoiceId);if(!['issued','partially_paid'].includes(i.status))throw Error('Only an issued invoice accepts reconciliation');
+    const existing=Object.values(l.payments||{}).find(p=>p.bankReference===bankReference);if(existing)throw Error('Bank reference already reconciled');
+    const n=nextInvoiceStatus(i,amountPaise);i.receivedPaise=n.receivedPaise;i.status=n.status;
+    l.payments??={};l.payments[paymentId]={id:paymentId,invoiceId,amount:fromPaise(amountPaise),bankReference,receivedAt,reconciledBy:ctx.uid,reconciledAt:Date.now(),verificationMethod:'manual_bank_statement',status:'reconciled'};
+    return {ok:true,id:paymentId,paymentId,invoiceId,balance:n.balance,status:n.status};});
+ }
+ fail('invalid-argument','Unsupported V3 operation');
+});

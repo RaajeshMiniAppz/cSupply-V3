@@ -35,10 +35,12 @@ jobs:
             npm install --no-audit --no-fund
           fi
       - run: npm test
-      - name: Build V3 frontend with App Check configuration
+      - name: Build V3 with Firebase App Check
         env:
           VITE_V3_APPCHECK_SITE_KEY: ${{ vars.VITE_V3_APPCHECK_SITE_KEY }}
-        run: npm run build
+        run: |
+          npm run build
+          node scripts/verify-appcheck-build.mjs
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium firefox webkit
       - name: Cross-browser desktop/mobile acceptance
@@ -80,10 +82,10 @@ jobs:
         with:
           name: csupply-v3-site
           path: dist/
-      - name: Require V3 App Check for authorized production release
+      - name: Verify public App Check site key
         env:
           SITE_KEY: ${{ vars.VITE_V3_APPCHECK_SITE_KEY }}
-        run: test -n "$SITE_KEY" || (echo "Missing VITE_V3_APPCHECK_SITE_KEY GitHub variable" && exit 1)
+        run: test -n "$SITE_KEY" || (echo "Set VITE_V3_APPCHECK_SITE_KEY" && exit 1)
       - name: Install SSH identity
         env:
           SSH_PRIVATE_KEY: ${{ secrets.V3_SSH_PRIVATE_KEY }}
