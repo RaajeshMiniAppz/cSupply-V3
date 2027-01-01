@@ -1,0 +1,470 @@
+{
+  "rules": {
+    ".write": false,
+    "users": {
+      ".read": "(auth != null && auth.token.super_admin === true && root.child('users').child(auth.uid).child('active').val() !== false) || (auth != null && auth.token.super_admin === true)",
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || auth.token.super_admin === true)",
+        ".write": "auth != null && (auth.token.super_admin === true || (auth.uid === $uid && newData.exists() && ((!data.exists() && newData.child('uid').val() === auth.uid && newData.child('role').val() === 'Customer' && !newData.child('tenants').exists() && !newData.child('defaultTenant').exists()) || (data.exists() && newData.child('uid').val() === data.child('uid').val() && newData.child('role').val() === data.child('role').val() && newData.child('tenants').val() === data.child('tenants').val() && newData.child('defaultTenant').val() === data.child('defaultTenant').val() && newData.child('email').val() === data.child('email').val() && newData.child('active').val() === data.child('active').val() && newData.child('statusChangedAt').val() === data.child('statusChangedAt').val() && newData.child('statusChangedBy').val() === data.child('statusChangedBy').val()))))",
+        ".validate": "newData.hasChildren(['uid','email','role']) && newData.child('uid').val() === $uid && (newData.child('role').val() === 'Customer' || newData.child('role').val() === 'Tenant Staff' || newData.child('role').val() === 'Tenant Admin' || newData.child('role').val() === 'Super Admin')",
+        "role": {
+          ".write": "auth != null && auth.token.super_admin === true"
+        },
+        "tenants": {
+          ".write": "auth != null && auth.token.super_admin === true"
+        },
+        "defaultTenant": {
+          ".write": "auth != null && auth.token.super_admin === true"
+        },
+        "uid": {
+          ".write": "auth != null && auth.token.super_admin === true"
+        },
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
+        },
+        "fontSize": {
+          ".validate": "newData.isString() && (newData.val() === 'normal' || newData.val() === 'large' || newData.val() === 'extra-large')"
+        },
+        "theme": {
+          ".validate": "newData.isString() && (newData.val() === 'light' || newData.val() === 'dark' || newData.val() === 'system')"
+        }
+      },
+      ".write": "auth != null && auth.token.super_admin === true && root.child('users').child(auth.uid).child('active').val() !== false"
+    },
+    "tenantMembers": {
+      "$tenantId": {
+        ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin')",
+        "$uid": {
+          ".write": "auth != null && auth.token.super_admin === true",
+          ".validate": "newData.val() === 'Customer' || newData.val() === 'Tenant Staff' || newData.val() === 'Tenant Admin'",
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || auth.uid === $uid || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin')"
+        }
+      },
+      ".read": "(auth != null && auth.token.super_admin === true && root.child('users').child(auth.uid).child('active').val() !== false) || (auth != null && auth.token.super_admin === true)",
+      ".write": "auth != null && auth.token.super_admin === true && root.child('users').child(auth.uid).child('active').val() !== false"
+    },
+    "platform": {
+      "accessControl": {
+        "permissions": {
+          ".read": "(auth != null) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && auth.token.super_admin === true"
+        }
+      },
+      "themeManager": {
+        ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false",
+        ".write": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && auth.token.super_admin === true"
+      },
+      ".write": false,
+      "adminSuite": {
+        ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && auth.token.super_admin === true",
+        ".write": false,
+        "templates": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && auth.token.super_admin === true",
+          "$id": {
+            ".write": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && auth.token.super_admin === true"
+          }
+        },
+        "notificationRoutes": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && auth.token.super_admin === true",
+          "$id": {
+            ".write": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && auth.token.super_admin === true"
+          }
+        },
+        "integrations": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && auth.token.super_admin === true",
+          "$id": {
+            ".write": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && auth.token.super_admin === true",
+            ".validate": "newData.hasChildren(['name']) && !newData.child('apiKey').exists() && !newData.child('secret').exists() && !newData.child('password').exists() && !newData.child('token').exists() && !newData.child('authorization').exists() && !newData.child('clientSecret').exists()"
+          }
+        },
+        "releases": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && auth.token.super_admin === true",
+          "$id": {
+            ".write": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && auth.token.super_admin === true"
+          }
+        },
+        "auditEvents": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && auth.token.super_admin === true",
+          ".write": false,
+          ".indexOn": [
+            "uid",
+            "sessionId",
+            "timestamp",
+            "action"
+          ]
+        }
+      },
+      "auditThrottle": {
+        ".read": false,
+        ".write": false
+      },
+      ".read": "auth != null && auth.token.super_admin === true && root.child('users').child(auth.uid).child('active').val() !== false"
+    },
+    "tenants": {
+      "$tenantId": {
+        ".read": "(auth != null && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff')) && root.child('users').child(auth.uid).child('active').val() !== false",
+        ".write": false,
+        "profile": {
+          ".read": "(auth != null && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).exists())) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "settings": {
+          ".read": "(auth != null && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).exists())) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "productTypes": {
+          ".read": "(auth != null && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).exists())) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "uoms": {
+          ".read": "(auth != null && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).exists())) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "poStatuses": {
+          ".read": "(auth != null && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).exists())) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "taskStatuses": {
+          ".read": "(auth != null && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).exists())) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "products": {
+          ".read": "(auth != null && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).exists())) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "suppliers": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "purchaseOrders": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "tasks": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "declarations": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "cashbook": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "cashflow": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "expenses": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "inventory": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "stockLedger": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "grn": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "grns": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "pricing": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "gstSlabs": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "logistics": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "paymentVerifications": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "paymentReviews": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "notifications": {
+          ".read": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false",
+          ".write": "(auth != null && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff'))) && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "customerOrders": {
+          "$orderId": {
+            ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff' || (root.child('users').child(auth.uid).child('role').val() === 'Customer' && ((data.child('customerUid').val() === auth.uid) || (data.child('customerId').isString() && root.child('tenants').child($tenantId).child('customerUsers').child(auth.uid).child('customerId').val() === data.child('customerId').val()))))",
+            ".write": "(auth != null && root.child('users').child(auth.uid).child('active').val() !== false && ((auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff') || (!data.exists() && newData.exists() && root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Customer' && root.child('tenants').child($tenantId).child('customerUsers').child(auth.uid).child('customerId').val() !== null && root.child('tenants').child($tenantId).child('customerUsers').child(auth.uid).child('customerId').val() === newData.child('customerId').val() && newData.child('customerUid').val() === auth.uid && newData.child('tenantId').val() === $tenantId && newData.child('amountPaid').val() === 0 && (newData.child('status').val() === 'Placed' || newData.child('status').val() === 'Scheduled' || newData.child('status').val() === 'Payment Verification Pending') && !newData.child('assistedOrder').exists())))"
+          },
+          ".indexOn": [
+            "customerId",
+            "customerUid"
+          ]
+        },
+        "customers": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff')",
+          "$customerId": {
+            ".write": "(auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin')) || (auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff') && data.exists() && newData.exists() && newData.child('status').val() === data.child('status').val())",
+            ".validate": "newData.hasChild('name') && newData.child('name').isString()"
+          }
+        },
+        "customerUsers": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff')",
+          "$uid": {
+            ".write": "(auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin')) && root.child('tenantMembers').child($tenantId).child($uid).exists() && (!newData.exists() || (newData.hasChildren(['customerId','assignedBy','assignedAt']) && root.child('tenants').child($tenantId).child('customers').child(newData.child('customerId').val()).child('status').val() === 'active'))"
+          }
+        },
+        "userDirectory": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin')",
+          ".write": "auth != null && auth.token.super_admin === true && root.child('users').child(auth.uid).child('active').val() !== false"
+        },
+        "gstReconciliation": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff')",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin')"
+        },
+        "auditLogs": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff')",
+          ".write": false
+        },
+        "adminPolicies": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff')",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin')",
+          ".validate": "newData.hasChildren(['staffCanEditPrices','poApprovalMode','orderChangeMode','customerOverrides','updatedAt','updatedBy'])",
+          "staffCanEditPrices": {
+            ".validate": "newData.isBoolean()"
+          },
+          "poApprovalMode": {
+            ".validate": "newData.isString() && (newData.val() === 'tenant_admin' || newData.val() === 'threshold' || newData.val() === 'none')"
+          },
+          "poApprovalThreshold": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "orderChangeMode": {
+            ".validate": "newData.isString() && (newData.val() === 'reaccept' || newData.val() === 'allow' || newData.val() === 'block')"
+          },
+          "customerOverrides": {
+            "$customerId": {
+              ".validate": "newData.isString() && (newData.val() === 'reaccept' || newData.val() === 'allow' || newData.val() === 'block')"
+            }
+          },
+          "updatedAt": {
+            ".validate": "newData.isString()"
+          },
+          "updatedBy": {
+            ".validate": "newData.isString() && newData.val() === auth.uid"
+          }
+        },
+        "itemRequests": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && ((auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff') || ((root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Customer' && root.child('users').child(auth.uid).child('role').val() === 'Customer') && query.orderByChild === 'customerUid' && query.equalTo === auth.uid))",
+          ".write": false,
+          ".indexOn": [
+            "customerUid",
+            "overallStatus",
+            "createdAt"
+          ],
+          "$requestId": {
+            ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && ((auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff') || ((root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Customer' && root.child('users').child(auth.uid).child('role').val() === 'Customer') && data.child('customerUid').val() === auth.uid))",
+            ".write": false
+          }
+        },
+        "reportSnapshots": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff')",
+          ".write": false,
+          ".indexOn": [
+            "createdAt",
+            "reportType"
+          ]
+        },
+        "invoiceSignature": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff')",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin')",
+          ".validate": "newData.hasChildren(['signatoryName','designation','storagePath','updatedAt','updatedBy']) && newData.child('signatoryName').isString() && newData.child('designation').isString() && newData.child('storagePath').isString() && newData.child('updatedBy').val() === auth.uid"
+        },
+        "customerPurchasePlans": {
+          "$customerId": {
+            ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Customer' && root.child('tenants').child($tenantId).child('customerUsers').child(auth.uid).child('customerId').val() === $customerId && root.child('users').child(auth.uid).child('role').val() === 'Customer'))",
+            "$planId": {
+              ".write": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || (root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Customer' && root.child('tenants').child($tenantId).child('customerUsers').child(auth.uid).child('customerId').val() === $customerId && root.child('users').child(auth.uid).child('role').val() === 'Customer')) && (!data.exists() || auth.token.super_admin === true || data.child('customerUid').val() === auth.uid) && (!newData.exists() || (newData.child('customerId').val() === $customerId && newData.child('tenantId').val() === $tenantId && (newData.child('customerUid').isString() && root.child('tenants').child($tenantId).child('customerUsers').child(newData.child('customerUid').val()).child('customerId').val() === $customerId) && (auth.token.super_admin === true || newData.child('customerUid').val() === auth.uid) && (!data.exists() || (newData.child('customerUid').val() === data.child('customerUid').val() && newData.child('customerId').val() === data.child('customerId').val() && newData.child('tenantId').val() === data.child('tenantId').val() && newData.child('createdAt').val() === data.child('createdAt').val()))))",
+              ".validate": "newData.hasChildren(['name','frequency','validityStart','active','items','customerId','customerUid','tenantId','createdAt','updatedAt']) && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 120 && (newData.child('frequency').val() === 'Daily' || newData.child('frequency').val() === 'Weekly' || newData.child('frequency').val() === 'Biweekly' || newData.child('frequency').val() === 'Monthly' || newData.child('frequency').val() === 'Quarterly' || newData.child('frequency').val() === 'Yearly') && newData.child('active').isBoolean() && newData.child('validityStart').isString() && newData.child('validityStart').val().matches(/^\\d{4}-\\d{2}-\\d{2}$/) && (!newData.child('validityEnd').exists() || (newData.child('validityEnd').isString() && (newData.child('validityEnd').val() === '' || (newData.child('validityEnd').val().matches(/^\\d{4}-\\d{2}-\\d{2}$/) && newData.child('validityEnd').val() >= newData.child('validityStart').val())))) && newData.child('createdAt').isString() && newData.child('updatedAt').isString() && newData.child('items').hasChildren()",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
+              },
+              "notes": {
+                ".validate": "newData.isString() && newData.val().length <= 1000"
+              },
+              "frequency": {
+                ".validate": "newData.val() === 'Daily' || newData.val() === 'Weekly' || newData.val() === 'Biweekly' || newData.val() === 'Monthly' || newData.val() === 'Quarterly' || newData.val() === 'Yearly'"
+              },
+              "validityStart": {
+                ".validate": "newData.isString() && newData.val().matches(/^\\d{4}-\\d{2}-\\d{2}$/)"
+              },
+              "validityEnd": {
+                ".validate": "newData.isString() && (newData.val() === '' || newData.val().matches(/^\\d{4}-\\d{2}-\\d{2}$/))"
+              },
+              "active": {
+                ".validate": "newData.isBoolean()"
+              },
+              "customerId": {
+                ".validate": "newData.val() === $customerId"
+              },
+              "tenantId": {
+                ".validate": "newData.val() === $tenantId"
+              },
+              "customerUid": {
+                ".validate": "newData.isString() && root.child('tenants').child($tenantId).child('customerUsers').child(newData.val()).child('customerId').val() === $customerId"
+              },
+              "customerName": {
+                ".validate": "newData.isString() && newData.val().length <= 160"
+              },
+              "createdAt": {
+                ".validate": "newData.isString() && newData.val().length <= 50"
+              },
+              "updatedAt": {
+                ".validate": "newData.isString() && newData.val().length <= 50"
+              },
+              "items": {
+                ".validate": "newData.hasChildren()",
+                "$itemIndex": {
+                  ".validate": "newData.hasChildren(['sku','name','qty','unit','unitPrice']) && newData.child('sku').isString() && newData.child('sku').val().length > 0 && newData.child('sku').val().length <= 120 && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 200 && newData.child('qty').isNumber() && newData.child('qty').val() >= 1 && newData.child('qty').val() <= 100000 && newData.child('unitPrice').isNumber() && newData.child('unitPrice').val() >= 0 && newData.child('unitPrice').val() <= 100000000",
+                  "sku": {
+                    ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
+                  },
+                  "name": {
+                    ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200"
+                  },
+                  "qty": {
+                    ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100000"
+                  },
+                  "unit": {
+                    ".validate": "newData.isString() && newData.val().length <= 60"
+                  },
+                  "unitPrice": {
+                    ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestActivity": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && (auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff')",
+          ".write": false,
+          ".indexOn": [
+            "requestId",
+            "itemId",
+            "at"
+          ]
+        },
+        "itemRequestNotifications": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && ((auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff') || ((root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Customer' && root.child('users').child(auth.uid).child('role').val() === 'Customer') && query.orderByChild === 'recipientUid' && query.equalTo === auth.uid))",
+          ".write": false,
+          ".indexOn": [
+            "recipientUid",
+            "requestId",
+            "createdAt"
+          ],
+          "$notificationId": {
+            ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && ((auth.token.super_admin === true || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Admin' || root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Tenant Staff') || ((root.child('tenantMembers').child($tenantId).child(auth.uid).val() === 'Customer' && root.child('users').child(auth.uid).child('role').val() === 'Customer') && data.child('recipientUid').val() === auth.uid))",
+            ".write": false
+          }
+        }
+      },
+      ".read": "(auth != null && auth.token.super_admin === true && root.child('users').child(auth.uid).child('active').val() !== false) || ((auth != null && auth.token.super_admin === true) && root.child('users').child(auth.uid).child('active').val() !== false)",
+      ".write": "auth != null && auth.token.super_admin === true && root.child('users').child(auth.uid).child('active').val() !== false"
+    },
+    "userNotifications": {
+      "$uid": {
+        ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() !== false && auth.uid === $uid",
+        ".write": false,
+        ".indexOn": [
+          "createdAt",
+          "read"
+        ]
+      },
+      ".read": "auth != null && auth.token.super_admin === true && root.child('users').child(auth.uid).child('active').val() !== false"
+    },
+    "Versions": {
+      "Version3_0": {
+        ".read": false,
+        ".write": false,
+        "profiles": {
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true",
+          "$uid": {
+            ".read": "auth != null && (auth.uid === $uid || (auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true))",
+            ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists()",
+            ".validate": "newData.hasChildren(['uid','email','displayName','phone','organization','requestedVendor','accountIntent','status','createdAt']) && newData.child('uid').val() === $uid && newData.child('email').val() === auth.token.email && newData.child('status').val() === 'pending' && newData.child('displayName').isString() && newData.child('displayName').val().length >= 2 && newData.child('displayName').val().length <= 100 && newData.child('phone').isString() && newData.child('phone').val().length <= 20 && newData.child('organization').isString() && newData.child('organization').val().length <= 120 && newData.child('requestedVendor').isString() && newData.child('requestedVendor').val().length <= 120 && (newData.child('accountIntent').val() === 'customer' || newData.child('accountIntent').val() === 'vendor') && newData.child('createdAt').isNumber()",
+            "$other": {
+              ".validate": false
+            },
+            "uid": {
+              ".validate": true
+            },
+            "email": {
+              ".validate": true
+            },
+            "displayName": {
+              ".validate": true
+            },
+            "phone": {
+              ".validate": true
+            },
+            "organization": {
+              ".validate": true
+            },
+            "requestedVendor": {
+              ".validate": true
+            },
+            "accountIntent": {
+              ".validate": true
+            },
+            "status": {
+              ".validate": true
+            },
+            "createdAt": {
+              ".validate": true
+            }
+          }
+        },
+        "memberships": {
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true",
+          "$uid": {
+            ".read": "auth != null && (auth.uid === $uid || (auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true))",
+            ".write": false
+          }
+        },
+        "tenants": {
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true",
+          "$tenantId": {
+            ".read": "auth != null && ((auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true) || (root.child('Versions/Version3_0/memberships').child(auth.uid).child(\"active\").val() === true && root.child('Versions/Version3_0/memberships').child(auth.uid).child(\"tenantId\").val() === $tenantId))",
+            ".write": false
+          }
+        },
+        "approvals": {
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true",
+          ".write": false
+        },
+        "financeSummary": {
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true",
+          ".write": false
+        },
+        "roleAudit": {
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true",
+          ".write": false
+        },
+        "settings": {
+          ".read": "auth != null && auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true",
+          ".write": false
+        }
+      }
+    }
+  }
+}

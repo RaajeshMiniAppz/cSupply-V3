@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.log
+.DS_Store
+playwright-report/
+live-smoke-report/
+test-results/
+playwright/.cache/

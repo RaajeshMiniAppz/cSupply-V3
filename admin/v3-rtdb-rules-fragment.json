@@ -1,0 +1,59 @@
+{
+  "Versions": {
+    "Version3_0": {
+      ".read": false,
+      ".write": false,
+      "profiles": {
+        "$uid": {
+          ".read": "auth != null && (auth.uid === $uid || (auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true))",
+          ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['uid','email','displayName','phone','organization','requestedVendor','accountIntent','status','createdAt']) && newData.child('uid').val() === $uid && newData.child('email').val() === auth.token.email && newData.child('status').val() === 'pending' && newData.child('displayName').isString() && newData.child('displayName').val().length >= 2 && newData.child('displayName').val().length <= 100 && newData.child('phone').isString() && newData.child('phone').val().length <= 20 && newData.child('organization').isString() && newData.child('organization').val().length <= 120 && newData.child('requestedVendor').isString() && newData.child('requestedVendor').val().length <= 120 && (newData.child('accountIntent').val() === 'customer' || newData.child('accountIntent').val() === 'vendor') && newData.child('createdAt').isNumber()",
+          "$other": {
+            ".validate": false
+          },
+          "uid": {
+            ".validate": "true"
+          },
+          "email": {
+            ".validate": "true"
+          },
+          "displayName": {
+            ".validate": "true"
+          },
+          "phone": {
+            ".validate": "true"
+          },
+          "organization": {
+            ".validate": "true"
+          },
+          "requestedVendor": {
+            ".validate": "true"
+          },
+          "accountIntent": {
+            ".validate": "true"
+          },
+          "status": {
+            ".validate": "true"
+          },
+          "createdAt": {
+            ".validate": "true"
+          }
+        }
+      },
+      "memberships": {
+        "$uid": {
+          ".read": "auth != null && (auth.uid === $uid || (auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true))",
+          ".write": false
+        }
+      },
+      "tenants": {
+        "$tenantId": {
+          "catalog": {
+            ".read": "auth != null && ((auth.token.email_verified === true && auth.token.csupplyV3SuperAdmin === true) || (root.child('Versions/Version3_0/memberships').child(auth.uid).child('active').val() === true && root.child('Versions/Version3_0/memberships').child(auth.uid).child('tenantId').val() === $tenantId))",
+            ".write": false
+          }
+        }
+      }
+    }
+  }
+}

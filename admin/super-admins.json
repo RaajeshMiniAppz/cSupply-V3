@@ -1,0 +1,10 @@
+{
+  "firebaseProject": "csupply-fb75b",
+  "v3Root": "/Versions/Version3_0",
+  "requestedAdminEmails": [
+    "rrptvs@gmail.com",
+    "raajesh@miniappz.in"
+  ],
+  "provisioningStatus": "NOT_PROVISIONED",
+  "note": "Corrected email. Provision only through verified Auth identities and trusted Admin SDK; no client email allowlist."
+}

@@ -1,0 +1,14 @@
+# Place this file in the deployed /v3/ directory on Apache/cPanel.
+Options -MultiViews
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteBase /v3/
+# Do not rewrite real assets or existing files.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.html [L]
+</IfModule>
+<IfModule mod_mime.c>
+AddType text/javascript .js
+AddType text/css .css
+</IfModule>
