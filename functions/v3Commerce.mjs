@@ -176,6 +176,12 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
   const at=Date.now(),eventId=randomUUID().replaceAll('-','');
   let rejection=null;
   const ref=ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}`);
+  // RTDB transactions can first run with null before the local event cache is populated.
+  // Attach a one-shot value listener to load the current vendor node before transacting.
+  const existingVendor=await ref.once('value');
+  if(!existingVendor.exists())fail('not-found','Selected vendor was not found in V3');
+  if(['frozen','archived','suspended'].includes(existingVendor.val()?.status))
+    fail('failed-precondition','Selected vendor is frozen, archived or suspended');
   const tx=await ref.transaction(v=>{
     if(!v||['frozen','archived','suspended'].includes(v.status)){
       rejection='Selected vendor is not active for customer changes';return;
