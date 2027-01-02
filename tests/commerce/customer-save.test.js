@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {normalizeV3Customer,customerSaveDecision} from '../../functions/v3-customer-record.mjs';
+const ui=readFileSync(new URL('../../src/commerce-main.js',import.meta.url),'utf8');
+const fn=readFileSync(new URL('../../functions/v3Commerce.mjs',import.meta.url),'utf8');
+test('Creates valid minimal customer safely',()=>{
+ const record=normalizeV3Customer({name:'A New Customer'});
+ assert.equal(record.name,'A New Customer');assert.equal(record.email,'');assert.equal(record.status,'active');
+ assert.equal(record.address1,'');
+});
+test('Updates customer contact and address without removing prior history',()=>{
+ const existing={id:'C-100',name:'Old',status:'active',legacyCode:'A',createdAt:100};
+ const changed=customerSaveDecision(existing,normalizeV3Customer({name:'New Customer',email:'Test@Example.COM',phone:'+91 98765 43210',website:'https://example.com',address1:'Building 11',city:'Chennai'}));
+ assert.equal(changed.legacyCode,'A');assert.equal(changed.createdAt,100);
+ assert.equal(changed.name,'New Customer');assert.equal(changed.email,'test@example.com');
+ assert.equal(changed.city,'Chennai');assert.equal(changed.phone,'+91 98765 43210');
+});
+test('Reject invalid customer details and insecure URLs',()=>{
+ assert.throws(()=>normalizeV3Customer({name:'A'}),/at least two/);
+ assert.throws(()=>normalizeV3Customer({name:'Valid',email:'not-email'}),/valid customer email/);
+ assert.throws(()=>normalizeV3Customer({name:'Valid',website:'http://example.com'}),/HTTPS/);
+ assert.throws(()=>normalizeV3Customer({name:'Valid',phone:'abc'}),/contact number/);
+ assert.throws(()=>normalizeV3Customer({name:'Valid',status:'archived'}),/Freeze, Archive or Restore/);
+ assert.throws(()=>normalizeV3Customer({name:'Valid',city:'x'.repeat(101)}),/100 characters/);
+});
+test('Reject changes to frozen or archived customer without deleting records',()=>{
+ assert.throws(()=>customerSaveDecision({status:'frozen'},normalizeV3Customer({name:'Valid Customer'})),/restore/);
+ assert.throws(()=>customerSaveDecision({status:'archived'},normalizeV3Customer({name:'Valid Customer'})),/restore/);
+});
+test('Customer save transactions update record and audit atomically',()=>{
+ assert.match(fn,/if\(action==='saveCustomer'\)/);
+ assert.ok(fn.includes('ctx.db.ref('));
+ assert.match(fn,/v\.customers\[id\]=/);
+ assert.match(fn,/v\.activity\[eventId\]=/);
+ assert.match(fn,/if\(!tx\.committed\)fail\('failed-precondition'/);
+ assert.match(fn,/const saved=tx\.snapshot\.val\(\)\?\.customers\?\.\[id\]/);
+});
+test('Customer UI retains a stable ID on retries and reports exact failures',()=>{
+ assert.match(ui,/if\(f\.id==='v3-customer-form'\)/);
+ assert.match(ui,/if\(!payload\.id\)payload\.id=uid\(\)/);
+ assert.match(ui,/state\.customerDraft=\{\.\.\.payload\}/);
+ assert.match(ui,/customerSaving/);
+ assert.match(ui,/Unable to save customer:/);
+ assert.match(ui,/if\(operation==='edit-customer'\)/);
+ assert.match(ui,/if\(operation==='new-customer'/);
+});
+test('Customer save backend rejects suspended vendor, preserves frozen records',()=>{
+ assert.match(fn,/\['frozen','archived','suspended'\]\.includes\(v\.status\)/);
+ assert.match(fn,/customerSaveDecision\(existing,fields\)/);
+});

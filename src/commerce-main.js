@@ -14,7 +14,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const list=x=>Object.entries(x||{}).map(([id,v])=>({id,...v}));
 const uid=()=>crypto.randomUUID().replaceAll('-','');
-const state={user:null,role:'guest',status:'signed-out',profile:null,tenantId:null,customerId:null,tenantChoices:{},adminData:null,workspace:null,customerChoices:{},view:'home',menu:false,loading:false,notice:'',error:'',cart:{},edit:null,editingOrder:null,previewRole:'customer',portal:'customer',vendorDetailId:null,vendorDetails:{},vendorFiles:{},vendorPreview:null,selectedPendingUid:null,selectedPendingRole:null,invitations:{},inviteRole:'customer',inviteEmail:'',cAdminMenuOrder:null,cAdminRearranging:false,managedUsers:[],editingUserId:null,vendorEditId:null};
+const state={user:null,role:'guest',status:'signed-out',profile:null,tenantId:null,customerId:null,tenantChoices:{},adminData:null,workspace:null,customerChoices:{},view:'home',menu:false,loading:false,notice:'',error:'',cart:{},edit:null,editingOrder:null,previewRole:'customer',portal:'customer',vendorDetailId:null,vendorDetails:{},vendorFiles:{},vendorPreview:null,selectedPendingUid:null,selectedPendingRole:null,invitations:{},inviteRole:'customer',inviteEmail:'',cAdminMenuOrder:null,cAdminRearranging:false,managedUsers:[],editingUserId:null,vendorEditId:null,customerDraft:null,customerSaving:false};
 const actions=Object.freeze({customer:[['home','Home'],['shop','Shop'],['orders','My Orders'],['documents','My Bills'],['profile','Account']],vendor:[['home','Overview'],['orders','Orders'],['catalog','Products'],['suppliers','Suppliers'],['customers','Customers'],['users','Users & Roles'],['pricing','Special Prices'],['documents','PI & Invoices'],['payments','Payments'],['reports','Reports'],['settings','Settings']],cAdmin:[['home','Overview'],['vendors','Vendors'],['users','Users & Roles'],['approvals','Approvals'],['audit','Audit'],['orders','Orders'],['catalog','Products'],['suppliers','Suppliers'],['customers','Customers'],['pricing','Special Prices'],['documents','PI & Invoices'],['payments','Payments'],['reports','Reports'],['settings','Data & Settings'],['profile','My Profile']]});
 const isAdmin=()=>state.role==='cAdmin';
 const vendorIdentity=()=>state.role==='tenantAdmin'||state.role==='tenantStaff';
@@ -169,19 +169,20 @@ function suppliers(){
 }
 function catalog(){const products=list(state.workspace?.catalog);return panel('Product catalog',`${canEditVendor()?form('v3-product-form',field('id','Product ID (blank = new)')+field('name','Product name','text','','required')+field('category','Category','text','General')+field('mrp','MRP (₹)','number','','step="0.01" min="0" required')+field('salePrice','Special sale price (₹)','number','','step="0.01" min="0"')+field('taxPercent','Tax %','number','0','step="0.01" min="0" max="100"')+field('stock','Stock','number','0','min="0" step="1"')+`<label>Supplier<select name="supplierId"><option value="">Not specified</option>${list(state.workspace?.suppliers).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>`+`<label>Available<select name="active"><option value="true">Yes</option><option value="false">No</option></select></label>`,'Save product'):''}<div class="v3-product-grid">${products.map(p=>`<div class="v3-product-card"><small>${esc(p.category||'Product')}</small><h3>${esc(p.name)}</h3><div class="v3-prices"><s>${money(p.mrp)}</s><b>${money(p.unitPrice??p.salePrice)}</b></div>${p.customerDiscountPercent?`<small class="v3-discount">Your additional discount: ${esc(p.customerDiscountPercent)}%</small>`:''}${canEditVendor()?button('Edit','edit-product',p.id):isCustomerPreview()?button('Add to cart','cart-add',p.id):button('Add to cart','cart-add',p.id)}</div>`).join('')||empty('No products available yet.')}</div>`,'Product sale prices are visible to assigned customers. Customer agreements can add a further discount.');}
 function customers(){
- const records=list(state.workspace?.customers),canManage=manager();
- const fields=field('id','Customer ID (blank = new)','text','','pattern="[A-Za-z0-9_-]{1,128}"')+
-  field('name','Customer name','text','','required maxlength="160"')+
-  field('email','Email','email','','maxlength="160"')+
-  field('phone','Phone','tel','','maxlength="30"')+
-  field('contactPerson','Contact person','text','','maxlength="120"')+
-  field('address1','Address line 1','text','','maxlength="200"')+
-  field('address2','Address line 2','text','','maxlength="200"')+
-  field('city','City','text','','maxlength="100"')+
-  field('state','State','text','','maxlength="100"')+
-  field('postalCode','Postal code','text','','maxlength="20"')+
-  field('website','Website (HTTPS)','url','','maxlength="250"')+
-  `<label>Account status<select name="status"><option value="active">Active</option><option value="inactive">Inactive</option></select></label>`;
+ const records=list(state.workspace?.customers),canManage=manager(),draft=state.customerDraft||{};
+ const cf=(key,label,type='text',extra='')=>field(key,label,type,draft[key]??'',extra);
+ const fields=cf('id','Customer ID (blank = new)','text','','pattern="[A-Za-z0-9_-]{1,128}"')+
+  cf('name','Customer name','text','','required maxlength="160"')+
+  cf('email','Email','email','','maxlength="160"')+
+  cf('phone','Phone','tel','','maxlength="30"')+
+  cf('contactPerson','Contact person','text','','maxlength="120"')+
+  cf('address1','Address line 1','text','','maxlength="200"')+
+  cf('address2','Address line 2','text','','maxlength="200"')+
+  cf('city','City','text','','maxlength="100"')+
+  cf('state','State','text','','maxlength="100"')+
+  cf('postalCode','Postal code','text','','maxlength="20"')+
+  cf('website','Website (HTTPS)','url','','maxlength="250"')+
+  `<label>Account status<select name="status"><option value="active" ${draft.status!=='inactive'?'selected':''}>Active</option><option value="inactive" ${draft.status==='inactive'?'selected':''}>Inactive</option></select></label>`;
  const rows=records.map(c=>{
   const frozen=['frozen','archived'].includes(c.status),active=c.status==='active',canEdit=canManage&&!frozen;
   return `<tr><td><strong>${esc(c.name)}</strong><small class="v3-record-id">${esc(c.id)}</small></td>
@@ -193,7 +194,7 @@ function customers(){
     </td></tr>`;
  }).join('');
  return panel('Customers',
-  `${canManage?form('v3-customer-form',fields,'Save customer')+button('New customer','new-customer','','class="quiet"')+'<p class="v3-help">Choose Edit details to update an existing customer. Freeze or Archive preserves all orders, PIs, invoices, prices and audit records. Restore before further changes.</p>':''}
+  `${canManage?form('v3-customer-form',fields,state.customerSaving?'Saving…':'Save customer')+button('New customer','new-customer','','class="quiet"')+'<p class="v3-help">Choose Edit details to update an existing customer. Freeze or Archive preserves all orders, PIs, invoices, prices and audit records. Restore before further changes.</p>':''}
   <div class="v3-table-wrap"><table><thead><tr><th>Customer</th><th>Contact</th><th>Phone</th><th>Status</th><th>Manage</th></tr></thead><tbody>${rows}</tbody></table></div>
   ${records.length?'':empty('No customers under this selected vendor.')}`,
   'Customer records and historical finance documents remain under their original vendor.');
@@ -443,11 +444,22 @@ appRoot.addEventListener('click',async e=>{const el=e.target.closest('[data-op],
    moveCAdminMenu(el.dataset.id,i+(operation==='menu-up'?-1:1));return;
  }
  if(operation==='cart-add'||operation==='cart-sub'){const id=el.dataset.id;state.cart[id]=Math.max(0,(state.cart[id]||0)+(operation==='cart-add'?1:-1));draw();return;}
- if(operation.startsWith('edit-')){const table={'edit-product':['v3-product-form','catalog'],'edit-supplier':['v3-supplier-form','suppliers'],'edit-customer':['v3-customer-form','customers']}[operation];fillFrom(table[0],state.workspace?.[table[1]]?.[el.dataset.id]||{});return;}
+ if(operation==='edit-customer'){
+  if(!manager()||!state.workspace?.customers?.[el.dataset.id])return;
+  state.customerDraft={...state.workspace.customers[el.dataset.id]};
+  state.error='';state.notice='';draw();
+  document.querySelector('#v3-customer-form [name=name]')?.focus();return;
+ }
+ if(operation.startsWith('edit-')){
+   const table={'edit-product':['v3-product-form','catalog'],'edit-supplier':['v3-supplier-form','suppliers']}[operation];
+   if(!table)return;
+   fillFrom(table[0],state.workspace?.[table[1]]?.[el.dataset.id]||{});return;
+ }
  if(operation==='print-pi'||operation==='print-invoice'){printDocument(operation==='print-pi'?'pi':'invoice',el.dataset.id);return;}
  if(operation==='edit-order'){state.editingOrder=el.dataset.id;draw();return;}
  if(operation==='cancel-order'){const reason=prompt('Reason for cancellation (at least 10 characters):')||'';if(reason.trim().length<10){state.error='A cancellation reason of at least 10 characters is required';draw();return;}if(confirm('Cancel this order and release reserved stock?'))await execute('cancelOrder',{orderId:el.dataset.id,reason});return;}
  if(operation==='new-customer'||operation==='new-supplier'){
+  if(operation==='new-customer'){state.customerDraft=null;state.customerSaving=false;state.error='';state.notice='';draw();return;}
   const id=operation==='new-customer'?'v3-customer-form':'v3-supplier-form';
   const form=document.getElementById(id);if(!form)return;
   form.reset();const input=form.elements.namedItem('id');if(input){input.readOnly=false;input.value='';}
@@ -610,7 +622,7 @@ appRoot.addEventListener('change',async e=>{
  if(e.target.id==='v3-top-portal'){
   const next=e.target.value;
   if(state.status!=='ready'||!portalOptions().includes(next))return;
-  state.portal=next;state.view='home';state.menu=false;state.cart={};state.editingOrder=null;
+  state.portal=next;state.customerDraft=null;state.view='home';state.menu=false;state.cart={};state.editingOrder=null;
   if(next!=='customer')state.customerId=null;
   await refresh();return;
  }
@@ -618,7 +630,7 @@ appRoot.addEventListener('change',async e=>{
   if(!isAdmin()||state.status!=='ready')return;
   const selected=e.target.value||null;
   if(selected&&!Object.hasOwn(state.tenantChoices,selected))return;
-  state.tenantId=selected;state.customerId=null;state.cart={};state.editingOrder=null;state.view='home';
+  state.tenantId=selected;state.customerId=null;state.customerDraft=null;state.cart={};state.editingOrder=null;state.view='home';
   // Selecting a vendor scopes cAdmin data; it never changes portal identity.
   await refresh();return;
  }
@@ -744,6 +756,40 @@ appRoot.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,
   state.notice='Vendor '+name+' created. Status: Pending. Select Activate when ready.';
   draw();
  }catch(err){state.error='Unable to create vendor: '+(err?.message||String(err));draw();}return;}
+ if(f.id==='v3-customer-form'){
+  if(state.customerSaving)return;
+  const payload={...d,name:String(d.name||'').trim(),email:String(d.email||'').trim(),
+    website:String(d.website||'').trim(),phone:String(d.phone||'').trim()};
+  state.customerDraft=payload;
+  state.error='';state.notice='';
+  if(!manager()||!state.tenantId){
+    state.error='Select a vendor in cAdmin before saving this customer.';draw();return;
+  }
+  if(!payload.name||payload.name.length>160){state.error='Enter a customer name of up to 160 characters.';draw();return;}
+  if(payload.id&&!/^[A-Za-z0-9_-]{1,128}$/.test(payload.id)){
+    state.error='Customer ID may contain only letters, numbers, hyphens and underscores.';draw();return;
+  }
+  if(payload.website&&!payload.website.startsWith('https://')){
+    state.error='Customer website must begin with https://';draw();return;
+  }
+  if(!payload.id)payload.id=uid();
+  state.customerDraft={...payload}; // stable retry ID after a network timeout
+  const tenantAtStart=state.tenantId;
+  state.customerSaving=true;
+  try{
+    const saved=await commerce('saveCustomer',payload,tenantAtStart);
+    if(!saved?.ok||!saved.id)throw Error('Firebase did not confirm the customer record was saved.');
+    await refresh();
+    state.customerDraft=null;state.error='';
+    state.notice='Customer '+(payload.id?'updated':'created')+' successfully (ID '+saved.id+').';
+    if(state.tenantId!==tenantAtStart)state.notice='Customer saved under '+tenantAtStart+'. Switch back to that vendor to view it.';
+  }catch(err){
+    state.error='Unable to save customer: '+(err?.message||String(err))+
+      '. Verify your cAdmin/Vendor Admin role, App Check, selected vendor and field formats.';
+    state.notice='';
+  }finally{state.customerSaving=false;draw();}
+  return;
+ }
  const forms={'v3-supplier-form':'saveSupplier','v3-product-form':'saveProduct','v3-customer-form':'saveCustomer','v3-pricing-form':'savePricing','v3-payment-form':'reconcilePayment','v3-tax-form':'configureTax'};const action=forms[f.id];if(!action)return;
  const payload={...d};if(!payload.id)delete payload.id;
  if(action==='saveProduct'){payload.mrp=Number(d.mrp);payload.salePrice=d.salePrice===''?payload.mrp:Number(d.salePrice);payload.taxPercent=Number(d.taxPercent||0);payload.stock=Number(d.stock||0);payload.active=d.active==='true';}
