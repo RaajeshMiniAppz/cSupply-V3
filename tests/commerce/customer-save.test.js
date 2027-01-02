@@ -17,7 +17,8 @@ test('Updates customer contact and address without removing prior history',()=>{
  assert.equal(changed.city,'Chennai');assert.equal(changed.phone,'+91 98765 43210');
 });
 test('Reject invalid customer details and insecure URLs',()=>{
- assert.throws(()=>normalizeV3Customer({name:'A'}),/at least two/);
+ assert.equal(normalizeV3Customer({name:'A'}).name,'A');
+ assert.throws(()=>normalizeV3Customer({name:''}),/required/);
  assert.throws(()=>normalizeV3Customer({name:'Valid',email:'not-email'}),/valid customer email/);
  assert.throws(()=>normalizeV3Customer({name:'Valid',website:'http://example.com'}),/HTTPS/);
  assert.throws(()=>normalizeV3Customer({name:'Valid',phone:'abc'}),/contact number/);

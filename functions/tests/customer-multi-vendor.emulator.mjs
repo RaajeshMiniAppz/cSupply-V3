@@ -20,6 +20,18 @@ const {v3Commerce}=await import('../v3Commerce.mjs');
 const admin={uid:'qa-cadmin',token:{email_verified:true,csupplyV3CAdmin:true,email:'qa@example.invalid'}};
 const other={uid:'qa-regular',token:{email_verified:true,email:'staff@example.invalid'}};
 const call=(auth,action,data={})=>manageV3CustomerVendors.run({auth,data:{action,...data}});
+// New Customer requires only a name. No vendor assignment or contact fields
+// are required at creation; edit/assign operations may follow later.
+const nameOnly=await call(admin,'create',{customerId:'C-NAME-ONLY',details:{name:'Name Only Customer'},vendorIds:[]});
+assert.equal(nameOnly.ok,true);
+assert.deepEqual(nameOnly.vendorIds,[]);
+const nameSnap=(await db.ref(ROOT+'/customerDirectory/C-NAME-ONLY').get()).val();
+assert.equal(nameSnap.name,'Name Only Customer');
+assert.equal(nameSnap.email,'');
+assert.equal((await db.ref(ROOT+'/tenants/V1/customers/C-NAME-ONLY').get()).exists(),false);
+const addVendor=await call(admin,'update',{customerId:'C-NAME-ONLY',details:{name:'Name Only Customer',phone:'+919876543210'},vendorIds:['V2']});
+assert.deepEqual(addVendor.vendorIds,['V2']);
+assert.equal((await db.ref(ROOT+'/tenants/V2/customers/C-NAME-ONLY/phone').get()).val(),'+919876543210');
 const details={name:'Alpha Hospital Pvt Ltd',email:'finance@alpha.example',phone:'+919876543210',status:'active',city:'Chennai'};
 let result=await call(admin,'create',{customerId:'C-EXISTING',details,vendorIds:['V1']});
 assert.equal(result.ok,true);
@@ -61,7 +73,7 @@ const workspace=await v3Commerce.run({auth:usr,data:{action:'getWorkspace',tenan
 assert.equal(workspace.customerId,'C-EXISTING');
 await assert.rejects(v3Commerce.run({auth:usr,data:{action:'getWorkspace',tenantId:'V3'}}),/Customer is not assigned/);
 const audit=(await db.ref(ROOT+'/roleAudit').get()).val();
-assert.equal(Object.values(audit).filter(x=>x.operation==='createGlobalCustomer').length,1);
+assert.equal(Object.values(audit).filter(x=>x.operation==='createGlobalCustomer').length,2); // name-only + assigned customer
 assert.equal(Object.values(audit).filter(x=>x.operation==='assignCustomerVendors').length,1);
 await deleteApp(app);
 console.log('PASS multi-vendor customer: create, assign, update, historical preservation, denied cross-role, frozen blocking, linked customer account access.');

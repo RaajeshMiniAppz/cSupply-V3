@@ -14,6 +14,16 @@ test('V3 allows 1 to 30 unique vendor assignments and keeps existing assignments
  assert.throws(()=>normalizeV3VendorIds(['bad/vendor']),/distinct/);
  assert.throws(()=>normalizeV3VendorIds(Array.from({length:31},(_,i)=>'V-'+i)),/30/);
 });
+test('name-only customer may be created without vendor assignment and linked later',()=>{
+ assert.deepEqual(normalizeV3VendorIds([],{allowEmpty:true}),[]);
+ assert.deepEqual(mergeV3CustomerVendorIds({},[]),[]);
+ assert.deepEqual(mergeV3CustomerVendorIds({},['V-1']),['V-1']);
+ assert.match(server,/allowEmpty:action!=='assign'/);
+ assert.match(ui,/Only the customer name is needed/);
+ assert.match(ui,/fields\+\(editing\?multiVendor:''\)/);
+ assert.match(ui,/const vendorIds=editing\?/);
+ assert.match(ui,/You can now edit details and assign vendors/);
+});
 test('only verified cAdmin can create and assign customers across vendors',()=>{
  assert.match(server,/csupplyV3CAdmin!==true/);
  assert.match(server,/email_verified!==true/);

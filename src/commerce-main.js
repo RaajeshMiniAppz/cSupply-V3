@@ -242,7 +242,7 @@ function customers(){
  const directory=list(state.customerDirectory||{}).sort((a,b)=>a.name.localeCompare(b.name));
  const editing=tab==='edit',draft=state.customerDraft||{};
  const cf=(key,label,type='text',extra='')=>field(key,label,type,draft[key]??'',extra);
- const fields=cf('id','Customer ID','text',editing?'readonly':'pattern="[A-Za-z0-9_-]{1,128}"')+
+ const fields=editing?cf('id','Customer ID','text','readonly')+
    cf('name','Customer name','text','required maxlength="160"')+
    cf('email','Email','email','maxlength="160"')+
    cf('phone','Phone','tel','maxlength="30"')+
@@ -254,10 +254,10 @@ function customers(){
    cf('postalCode','Postal code','text','maxlength="20"')+
    cf('website','Website (HTTPS)','url','maxlength="250"')+
    `<label>Status<select name="status"><option value="active" ${draft.status!=='inactive'?'selected':''}>Active</option>
-    <option value="inactive" ${draft.status==='inactive'?'selected':''}>Inactive</option></select></label>`;
+    <option value="inactive" ${draft.status==='inactive'?'selected':''}>Inactive</option></select></label>`:cf('name','Customer name','text','required maxlength="160"');
  const activeVendors=Object.entries(state.tenantChoices||{}).filter(([,v])=>v.status==='active');
  const linked=editing?(state.customerDirectory[draft.id]?.vendorIds||[]):[];
- const selected=new Set([...linked,...(state.customerVendorSelection||[]),...(!editing&&isPlatform&&state.tenantId?[state.tenantId]:[])]);
+ const selected=new Set([...linked,...(state.customerVendorSelection||[])]);
  const multiVendor=isPlatform?`<div class="v3-customer-vendors">
    <h3>Assign customer to vendors</h3><p class="v3-help">Select one or more vendors. Each vendor keeps its own catalog, prices, orders, invoices and collections. Existing links are preserved.</p>
    <div class="v3-customer-vendor-grid">${activeVendors.map(([id,v])=>`<label><input type="checkbox" name="vendorIds" value="${esc(id)}" ${selected.has(id)?'checked':''} ${linked.includes(id)?'disabled':''}>
@@ -272,7 +272,9 @@ function customers(){
   <button type="button" class="v3-customer-tab ${editing?'selected':''}" data-operation="customer-tab-edit" aria-pressed="${editing}">Edit Customer</button></div>`;
  const formArea=manager()||isPlatform()?tabs+choose+
    (editing&&!draft.id?'<p class="v3-help">Select a customer or click Edit below to load existing details.</p>':
-    form('v3-customer-form',fields+multiVendor,state.customerSaving?'Saving…':editing?'Save customer changes':'Create customer')+'<p id="v3-customer-invalid-message" class="v3-client-validation" role="alert" hidden></p>'):'';
+    (editing?'': '<p class="v3-help">Only the customer name is needed. Add contact details and assign one or more vendors later in Edit Customer.</p>')+
+    form('v3-customer-form',fields+(editing?multiVendor:''),state.customerSaving?'Saving…':editing?'Save customer changes':'Create customer')+
+    '<p id="v3-customer-invalid-message" class="v3-client-validation" role="alert" hidden></p>'):'';
  const rows=records.map(c=>{
   const frozen=['frozen','archived'].includes(c.status);
   return `<tr><td><strong>${esc(c.name)}</strong><small class="v3-record-id">${esc(c.id)}</small></td>
@@ -905,11 +907,11 @@ appRoot.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,
     website:String(d.website||'').trim(),phone:String(d.phone||'').trim()};
   const selected=Array.from(f.querySelectorAll('[name="vendorIds"]:checked'),input=>input.value);
   const existingLinks=isAdmin()&&editing?(state.customerDirectory[payload.id]?.vendorIds||[]):[];
-  const vendorIds=[...new Set([...existingLinks,...selected])];
+  const vendorIds=editing?[...new Set([...existingLinks,...selected])]:[];
   state.customerDraft=payload;state.customerVendorSelection=vendorIds;
   state.error='';state.customerLastError=null;state.notice='';
-  if(!payload.name||payload.name.length<2||payload.name.length>160){
-    recordCustomerError(stage,{code:'customer-name',message:'Enter a customer name between 2 and 160 characters.'},attemptId);draw();return;
+  if(!payload.name||payload.name.length>160){
+    recordCustomerError(stage,{code:'customer-name',message:'Enter a customer name (maximum 160 characters).'},attemptId);draw();return;
   }
   if(payload.id&&!/^[A-Za-z0-9_-]{1,128}$/.test(payload.id)){
     recordCustomerError(stage,{code:'customer-id',message:'Customer ID may contain only letters, numbers, hyphens or underscores.'},attemptId);draw();return;
@@ -918,8 +920,8 @@ appRoot.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,
     recordCustomerError(stage,{code:'website-https',message:'Website must use HTTPS.'},attemptId);draw();return;
   }
   if(editing&&!payload.id){recordCustomerError(stage,{code:'customer-selection',message:'Select an existing customer in Edit Customer.'},attemptId);draw();return;}
-  if(isAdmin()&&(!vendorIds.length||vendorIds.length>30)){
-    recordCustomerError(stage,{code:'vendor-selection',message:'Choose one or more active vendors (maximum 30).'},attemptId);draw();return;
+  if(isAdmin()&&vendorIds.length>30){
+    recordCustomerError(stage,{code:'vendor-selection',message:'Choose up to 30 active vendors.'},attemptId);draw();return;
   }
   if(!isAdmin()&&(!manager()||!state.tenantId)){
     recordCustomerError(stage,{code:'vendor-context',message:'Select your assigned vendor before saving.'},attemptId);draw();return;
@@ -950,11 +952,13 @@ appRoot.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,
     if(!result?.ok)throw Error('Firebase did not confirm that the customer was saved.');
     stage='refresh-customer-list';
     try{await refresh();}catch(refreshError){console.warn('Customer saved but list refresh failed',refreshError.code||refreshError.message);}
-    state.customerDraft=null;state.customerVendorSelection=[];state.selectedGlobalCustomerId=null;
+    const savedId=result.customerId||result.id||payload.id;
+    state.customerDraft={...payload,id:savedId};state.customerVendorSelection=result.vendorIds||[];state.selectedGlobalCustomerId=savedId;
     state.customerTab='edit';state.customerSaving=false;
     state.customerAttemptId=null;state.customerLastError=null;
     state.notice='Customer '+(editing?'updated':'created')+' successfully. Vendor assignments: '+
-      (result.vendorIds?.length??1)+'. Customer ID: '+(result.customerId||result.id||payload.id);
+      (result.vendorIds?.length??(isAdmin()?0:1))+'. Customer ID: '+savedId+
+      (!editing&&isAdmin()?'. You can now edit details and assign vendors.':'');
     state.error='';draw();
   }catch(err){
     recordCustomerError(stage,err,attemptId);
