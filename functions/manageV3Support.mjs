@@ -55,12 +55,14 @@ export const manageV3Support=onCall({region:'asia-southeast1',enforceAppCheck:tr
   return {ok:true,id,status:'open'};
  }
  if(action==='list'){
-  const snap=await base.orderByChild('createdAt').limitToLast(MAX_LIST).get();
-  const records=Object.entries(snap.val()||{})
+  // Avoid a new shared RTDB .indexOn requirement; roles are filtered server-side.
+  // Cap the response after sorting; future scale can use a V3-only indexed projection.
+  const snap=await base.get();
+  const eligible=Object.entries(snap.val()||{})
    .filter(([,t])=>isAdmin||t.reporterUid===uid)
    .map(([id,t])=>publicTask(t,id))
    .sort((a,b)=>b.createdAt-a.createdAt);
-  return {items:records,limited:records.length>=MAX_LIST};
+  return {items:eligible.slice(0,MAX_LIST),limited:eligible.length>MAX_LIST};
  }
  const id=data.id;
  if(typeof id!=='string'||!ID.test(id))fail('invalid-argument','Invalid support task ID');
