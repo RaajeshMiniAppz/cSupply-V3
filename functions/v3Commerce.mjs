@@ -59,13 +59,28 @@ function requireLedger(x,name,id){const v=x[name]?.[id];if(!v)throw Error(`${nam
 const req=x=>{if(!x||typeof x!=='object'||Array.isArray(x))fail('invalid-argument','Invalid input');return x;};
 export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,timeoutSeconds:90,memory:'256MiB'},async request=>{
  const d=req(request.data),action=validateText(d.action,50);
+ if(action==='saveCAdminMenuOrder'){
+   if(!request.auth||!cAdmin(request.auth))fail('permission-denied','Verified V3 cAdmin required');
+   const keys=["home","vendors","users","approvals","audit","orders","catalog","suppliers","customers","pricing","documents","payments","reports","settings","profile"];
+   const order=d.order;
+   if(!Array.isArray(order)||order.length!==keys.length||
+      new Set(order).size!==keys.length||
+      !order.every(key=>typeof key==='string'&&keys.includes(key)))
+     fail('invalid-argument','Invalid cAdmin menu arrangement');
+   const db=getDatabase(),now=Date.now();
+   await db.ref(ROOT+'/uiPreferences/'+request.auth.uid+'/cAdminMenu').set({
+      order,updatedAt:now,updatedBy:request.auth.uid
+   });
+   return {ok:true,order,updatedAt:now};
+ }
  if(action==='getAdminWorkspace'){
    if(!request.auth||!cAdmin(request.auth))fail('permission-denied','cAdmin required');
    const db=getDatabase();
-   const [profilesSnap,roleAuditSnap,tenantsSnap]=await Promise.all([
+   const [profilesSnap,roleAuditSnap,tenantsSnap,menuSnap]=await Promise.all([
     db.ref(ROOT+'/profiles').get(),
     db.ref(ROOT+'/roleAudit').limitToLast(200).get(),
-    db.ref(ROOT+'/tenants').get()
+    db.ref(ROOT+'/tenants').get(),
+    db.ref(ROOT+'/uiPreferences/'+request.auth.uid+'/cAdminMenu').get()
    ]);
    const profiles=profilesSnap.val()||{},roleAudit=roleAuditSnap.val()||{};
    const tenantRecords=Object.entries(tenantsSnap.val()||{}).slice(0,150);
@@ -120,7 +135,7 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
     ...Object.entries(roleAudit).map(([id,e])=>['role_'+id,{...e,source:'roles'}]),
     ...Object.entries(platform.events)
    ].sort((a,b)=>(Number(b[1].at)||0)-(Number(a[1].at)||0)).slice(0,250));
-   return {profiles:Object.fromEntries(Object.entries(profiles).slice(-250)),verification,audit,platform};
+   return {profiles:Object.fromEntries(Object.entries(profiles).slice(-250)),verification,audit,platform,menuOrder:menuSnap.val()?.order||null};
  }
  if(action==='listVendors'){
    if(!request.auth||!cAdmin(request.auth))fail('permission-denied','cAdmin required');

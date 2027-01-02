@@ -14,7 +14,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const list=x=>Object.entries(x||{}).map(([id,v])=>({id,...v}));
 const uid=()=>crypto.randomUUID().replaceAll('-','');
-const state={user:null,role:'guest',status:'signed-out',profile:null,tenantId:null,customerId:null,tenantChoices:{},adminData:null,workspace:null,customerChoices:{},view:'home',menu:false,loading:false,notice:'',error:'',cart:{},edit:null,editingOrder:null,previewRole:'customer',portal:'customer',vendorDetailId:null,vendorDetails:{},vendorFiles:{},vendorPreview:null,selectedPendingUid:null,selectedPendingRole:null,invitations:{},inviteRole:'customer',inviteEmail:'',cAdminMenuOrder:null,cAdminRearranging:false,managedUsers:[],editingUserId:null,vendorEditId:null,customerDraft:null,customerSaving:false};
+const state={user:null,role:'guest',status:'signed-out',profile:null,tenantId:null,customerId:null,tenantChoices:{},adminData:null,workspace:null,customerChoices:{},view:'home',menu:false,loading:false,notice:'',error:'',cart:{},edit:null,editingOrder:null,previewRole:'customer',portal:'customer',vendorDetailId:null,vendorDetails:{},vendorFiles:{},vendorPreview:null,selectedPendingUid:null,selectedPendingRole:null,invitations:{},inviteRole:'customer',inviteEmail:'',cAdminMenuOrder:null,cAdminMenuLoaded:false,cAdminRearranging:false,managedUsers:[],editingUserId:null,vendorEditId:null,customerDraft:null,customerSaving:false};
 const actions=Object.freeze({customer:[['home','Home'],['shop','Shop'],['orders','My Orders'],['documents','My Bills'],['profile','Account']],vendor:[['home','Overview'],['orders','Orders'],['catalog','Products'],['suppliers','Suppliers'],['customers','Customers'],['users','Users & Roles'],['pricing','Special Prices'],['documents','PI & Invoices'],['payments','Payments'],['reports','Reports'],['settings','Settings']],cAdmin:[['home','Overview'],['vendors','Vendors'],['users','Users & Roles'],['approvals','Approvals'],['audit','Audit'],['orders','Orders'],['catalog','Products'],['suppliers','Suppliers'],['customers','Customers'],['pricing','Special Prices'],['documents','PI & Invoices'],['payments','Payments'],['reports','Reports'],['settings','Data & Settings'],['profile','My Profile']]});
 const isAdmin=()=>state.role==='cAdmin';
 const vendorIdentity=()=>state.role==='tenantAdmin'||state.role==='tenantStaff';
@@ -38,7 +38,18 @@ async function refresh(){
  if(!state.user||!['cAdmin','customer','tenantAdmin','tenantStaff'].includes(state.role))return;
  state.loading=true;draw();
  try{
-  if(isAdmin()){const [r,admin]=await Promise.all([call('v3Commerce',{action:'listVendors'}),call('v3Commerce',{action:'getAdminWorkspace'})]);if(generation!==dataGeneration)return;state.adminData=admin;state.tenantChoices=r.vendors||{};if(state.tenantId&&!state.tenantChoices[state.tenantId]){state.tenantId=null;state.customerId=null;} /* Never silently choose another vendor for a cAdmin. */ }
+  if(isAdmin()){const [r,admin]=await Promise.all([call('v3Commerce',{action:'listVendors'}),call('v3Commerce',{action:'getAdminWorkspace'})]);if(generation!==dataGeneration)return;state.adminData=admin;
+   if(!state.cAdminMenuLoaded){
+     const keys=actions.cAdmin.map(([key])=>key);
+     const serverOrder=admin.menuOrder;
+     if(Array.isArray(serverOrder)&&serverOrder.length===keys.length&&
+        new Set(serverOrder).size===keys.length&&serverOrder.every(key=>keys.includes(key))){
+       state.cAdminMenuOrder=serverOrder.slice();
+       try{localStorage.setItem('csupply-v3-menu-'+state.user.uid,JSON.stringify(serverOrder));}catch{}
+     }
+     state.cAdminMenuLoaded=true;
+   }
+   state.tenantChoices=r.vendors||{};if(state.tenantId&&!state.tenantChoices[state.tenantId]){state.tenantId=null;state.customerId=null;} /* Never silently choose another vendor for a cAdmin. */ }
   if(state.role==='cAdmin'||state.role==='tenantAdmin'){
     const invited=await call('manageV3Invitation',{action:'list',tenantId:state.tenantId||null});
     if(generation!==dataGeneration)return;
@@ -55,7 +66,7 @@ async function refresh(){
   state.error='';
  }catch(e){if(generation===dataGeneration){state.error=e.message;state.workspace=null;}}finally{if(generation===dataGeneration){state.loading=false;draw();}}
 }
-async function observe(user){const generation=++authGeneration;dataGeneration++;const stillCurrent=()=>generation===authGeneration && auth.currentUser?.uid===user?.uid;state.user=user;state.customerDraft=null;state.customerSaving=false;state.profile=null;state.workspace=null;state.adminData=null;state.customerChoices={};state.invitations={};state.managedUsers=[];state.editingUserId=null;state.vendorEditId=null;state.cAdminMenuOrder=null;state.cAdminRearranging=false;state.inviteRole='customer';state.inviteEmail='';state.selectedPendingUid=null;state.selectedPendingRole=null;state.vendorDetailId=null;state.vendorDetails={};state.vendorFiles={};state.vendorPreview=null;state.role='guest';state.portal='customer';state.tenantId=null;state.customerId=null;state.error='';state.notice='';
+async function observe(user){const generation=++authGeneration;dataGeneration++;const stillCurrent=()=>generation===authGeneration && auth.currentUser?.uid===user?.uid;state.user=user;state.customerDraft=null;state.customerSaving=false;state.profile=null;state.workspace=null;state.adminData=null;state.customerChoices={};state.invitations={};state.managedUsers=[];state.editingUserId=null;state.vendorEditId=null;state.cAdminMenuOrder=null;state.cAdminMenuLoaded=false;state.cAdminRearranging=false;state.inviteRole='customer';state.inviteEmail='';state.selectedPendingUid=null;state.selectedPendingRole=null;state.vendorDetailId=null;state.vendorDetails={};state.vendorFiles={};state.vendorPreview=null;state.role='guest';state.portal='customer';state.tenantId=null;state.customerId=null;state.error='';state.notice='';
  if(!user){state.status='signed-out';draw();return;}
  state.status='loading';draw();
  try{
@@ -93,13 +104,33 @@ function cAdminMenuOrder(){
  }
  return state.cAdminMenuOrder;
 }
-function moveCAdminMenu(key,to){
+let v3MenuSaveQueue=Promise.resolve();
+async function moveCAdminMenu(key,to){
+ if(!isAdminPortal()||!state.user)return;
+ const actorUid=state.user.uid;
  const order=cAdminMenuOrder().slice(),from=order.indexOf(key);
  if(from<0||to<0||to>=order.length||from===to)return;
- order.splice(from,1);order.splice(to,0,key);state.cAdminMenuOrder=order;
- try{localStorage.setItem('csupply-v3-menu-'+state.user.uid,JSON.stringify(order));}
- catch{state.notice='Menu rearranged for this session. Browser storage is not available.';}
- draw();
+ order.splice(from,1);order.splice(to,0,key);
+ state.cAdminMenuOrder=order;state.cAdminMenuLoaded=true;
+ try{localStorage.setItem('csupply-v3-menu-'+actorUid,JSON.stringify(order));}catch{}
+ state.notice='Saving your menu arrangement…';state.error='';draw();
+ const pending=order.slice();
+ const save=v3MenuSaveQueue.catch(()=>{}).then(async()=>{
+   if(auth.currentUser?.uid!==actorUid)throw Error('Account changed before menu could be saved');
+   await call('v3Commerce',{action:'saveCAdminMenuOrder',order:pending});
+ });
+ v3MenuSaveQueue=save;
+ try{
+   await save;
+   if(auth.currentUser?.uid===actorUid&&JSON.stringify(state.cAdminMenuOrder)===JSON.stringify(pending)){
+     state.notice='Menu arrangement saved to your cAdmin account.';state.error='';draw();
+   }
+ }catch(err){
+   if(auth.currentUser?.uid===actorUid){
+     state.error='Menu order was saved in this browser, but account sync failed: '+(err?.message||String(err));
+     state.notice='';draw();
+   }
+ }
 }
 function navItems(){
  if(isCustomerPreview())return actions.customer;
@@ -441,7 +472,7 @@ appRoot.addEventListener('click',async e=>{const el=e.target.closest('[data-op],
  if(operation==='menu-up'||operation==='menu-down'){
    if(!isAdminPortal())return;
    const i=cAdminMenuOrder().indexOf(el.dataset.id);
-   moveCAdminMenu(el.dataset.id,i+(operation==='menu-up'?-1:1));return;
+   await moveCAdminMenu(el.dataset.id,i+(operation==='menu-up'?-1:1));return;
  }
  if(operation==='cart-add'||operation==='cart-sub'){const id=el.dataset.id;state.cart[id]=Math.max(0,(state.cart[id]||0)+(operation==='cart-add'?1:-1));draw();return;}
  if(operation==='edit-customer'){
@@ -660,7 +691,7 @@ appRoot.addEventListener('drop',e=>{
  const node=e.target.closest('.v3-nav-sort');if(!node)return;
  e.preventDefault();
  const target=node.dataset.navId;
- moveCAdminMenu(movingV3Nav,cAdminMenuOrder().indexOf(target));
+ void moveCAdminMenu(movingV3Nav,cAdminMenuOrder().indexOf(target));
  movingV3Nav=null;
 });
 appRoot.addEventListener('dragend',()=>{movingV3Nav=null;});
