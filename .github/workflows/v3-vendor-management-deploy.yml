@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           test -f functions/manageV3Tenant.mjs
           node --check functions/manageV3Tenant.mjs
-          node --test tests/commerce/vendor-management.test.js
+          node --test tests/commerce/vendor-management.test.js tests/commerce/vendor-details.test.js tests/commerce/vendor-details-ui.test.js
           node --test functions/v3-bootstrap-policy.test.mjs
       - name: Authenticate existing Firebase deployment identity
         uses: google-github-actions/auth@v2

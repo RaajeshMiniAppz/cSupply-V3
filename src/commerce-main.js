@@ -14,7 +14,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const list=x=>Object.entries(x||{}).map(([id,v])=>({id,...v}));
 const uid=()=>crypto.randomUUID().replaceAll('-','');
-const state={user:null,role:'guest',status:'signed-out',profile:null,tenantId:null,customerId:null,tenantChoices:{},adminData:null,workspace:null,customerChoices:{},view:'home',menu:false,loading:false,notice:'',error:'',cart:{},edit:null,editingOrder:null,previewRole:'customer',portal:'customer'};
+const state={user:null,role:'guest',status:'signed-out',profile:null,tenantId:null,customerId:null,tenantChoices:{},adminData:null,workspace:null,customerChoices:{},view:'home',menu:false,loading:false,notice:'',error:'',cart:{},edit:null,editingOrder:null,previewRole:'customer',portal:'customer',vendorDetailId:null,vendorDetails:{},vendorFiles:{},vendorPreview:null};
 const actions=Object.freeze({customer:[['home','Home'],['shop','Shop'],['orders','My Orders'],['documents','My Bills'],['profile','Account']],vendor:[['home','Overview'],['orders','Orders'],['catalog','Products'],['suppliers','Suppliers'],['customers','Customers'],['users','Users & Roles'],['pricing','Special Prices'],['documents','PI & Invoices'],['payments','Payments'],['reports','Reports'],['settings','Settings']],cAdmin:[['home','Overview'],['vendors','Vendors'],['users','Users & Roles'],['approvals','Approvals'],['audit','Audit'],['orders','Orders'],['catalog','Products'],['suppliers','Suppliers'],['customers','Customers'],['pricing','Special Prices'],['documents','PI & Invoices'],['payments','Payments'],['reports','Reports'],['settings','Data & Settings'],['profile','My Profile']]});
 const isAdmin=()=>state.role==='cAdmin';
 const vendorIdentity=()=>state.role==='tenantAdmin'||state.role==='tenantStaff';
@@ -45,7 +45,7 @@ async function refresh(){
   state.error='';
  }catch(e){if(generation===dataGeneration){state.error=e.message;state.workspace=null;}}finally{if(generation===dataGeneration){state.loading=false;draw();}}
 }
-async function observe(user){const generation=++authGeneration;dataGeneration++;const stillCurrent=()=>generation===authGeneration && auth.currentUser?.uid===user?.uid;state.user=user;state.profile=null;state.workspace=null;state.adminData=null;state.customerChoices={};state.role='guest';state.portal='customer';state.tenantId=null;state.customerId=null;state.error='';state.notice='';
+async function observe(user){const generation=++authGeneration;dataGeneration++;const stillCurrent=()=>generation===authGeneration && auth.currentUser?.uid===user?.uid;state.user=user;state.profile=null;state.workspace=null;state.adminData=null;state.customerChoices={};state.vendorDetailId=null;state.vendorDetails={};state.vendorFiles={};state.vendorPreview=null;state.role='guest';state.portal='customer';state.tenantId=null;state.customerId=null;state.error='';state.notice='';
  if(!user){state.status='signed-out';draw();return;}
  state.status='loading';draw();
  try{
@@ -108,7 +108,44 @@ function documents(){const w=state.workspace,pi=list(w?.proformas),invoices=list
 function payments(){const invoices=list(state.workspace?.invoices),payments=list(state.workspace?.payments);const eligible=invoices.filter(i=>['issued','partially_paid'].includes(i.status));return panel('Payment reconciliation',`${manager()?form('v3-payment-form',`<label>Issued invoice<select name="invoiceId" required><option value="">Select invoice</option>${eligible.map(i=>`<option value="${esc(i.id)}">${esc(i.reference||i.id.slice(0,9))} · balance ${money(i.total-(i.receivedPaise||0)/100)}</option>`).join('')}</select></label>`+field('amount','Amount received (₹)','number','','min="0.01" step="0.01" required')+field('bankReference','Bank transaction reference','text','','required minlength="4"')+field('receivedAt','Received date','date',new Date().toISOString().slice(0,10),'required')+`<p class="v3-help">Manual bank-statement reconciliation: review the external bank statement before confirming. This does not connect to a bank.</p>`,'Reconcile payment'):''}<div class="v3-table-wrap"><table><thead><tr><th>Reference</th><th>Invoice</th><th>Amount</th><th>Verified method</th></tr></thead><tbody>${payments.map(p=>`<tr><td>${esc(p.bankReference)}</td><td>${esc(p.invoiceId?.slice(0,9))}</td><td>${money(p.amount)}</td><td>Manual bank statement</td></tr>`).join('')}</tbody></table></div>`,'Duplicate bank references and payments exceeding invoice balances are rejected.');}
 function reports(){const w=state.workspace||{};const inv=list(w.invoices),orders=list(w.orders),total=inv.reduce((n,x)=>n+Number(x.total||0),0),received=inv.reduce((n,x)=>n+Number(x.receivedPaise||0)/100,0);return panel('Business reports',`<div class="v3-kpi"><div><small>Total orders</small><strong>${orders.length}</strong></div><div><small>Invoiced value</small><strong>${money(total)}</strong></div><div><small>Reconciled receipts</small><strong>${money(received)}</strong></div><div><small>Outstanding</small><strong>${money(Math.max(0,total-received))}</strong></div></div>`,'Totals are calculated from your authorized V3 invoices. No legacy data is included.');}
 function settings(){return `${panel('Invoice and tax settings',manager()?form('v3-tax-form',field('invoicePrefix','Invoice prefix','text','INV','maxlength="12"'),'Confirm tax configuration')+'<p class="v3-help">Product tax percentages are set individually in Products. Verify rates with your finance team.</p>':'<p>Settings are managed by the Vendor Admin.</p>')}${isAdmin()?panel('Demo dataset',`<p>Sample records are isolated from real transactions under <code>/Versions/Version3_0/demoFixtures/</code>.</p><div class="v3-action-row">${button('Check data status','demo-status')}${button('Populate Dummy Data','demo-seed')}${button('Delete Dummy Data','demo-delete')}</div>`):''}`;}
-function vendors(){const data=list(state.tenantChoices);return panel('Vendors',`${form('v3-create-vendor',field('name','Vendor name','text','','required minlength="2" maxlength="120"')+field('tenantId','Vendor ID (optional — generated automatically)','text','','pattern="[A-Za-z0-9_-]{1,96}" maxlength="96"'),'Create vendor')+'<p class="v3-help">Enter the vendor name. The vendor ID is optional. New vendors start Pending until activated.</p>'}<div class="v3-table-wrap"><table><thead><tr><th>Vendor</th><th>Status</th><th>Manage</th></tr></thead><tbody>${data.map(v=>`<tr><td>${esc(v.name)}</td><td>${esc(v.status)}</td><td>${button('Open operations','choose-vendor',v.id)} ${v.status!=='active'?button('Activate','activate-vendor',v.id):''}</td></tr>`).join('')}</tbody></table></div>`,'cAdmin may inspect each vendor independently. No records are imported from earlier versions.');}
+function vendorDetailsPanel(){
+ if(!isAdmin()||!state.vendorDetailId)return '';
+ const id=state.vendorDetailId,info=state.vendorDetails||{},vendor=state.tenantChoices[id]||{};
+ const entry=(key,label,type='text',attr='')=>field(key,label,type,info[key]??'',attr);
+ const rows=entry('legalName','Legal business name','text','required maxlength="160"')+
+  entry('tradeName','Trading name','text','maxlength="160"')+
+  entry('pan','PAN','text','maxlength="10" pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]"')+
+  entry('gstin','GSTIN','text','maxlength="15"')+
+  entry('address1','Address line 1','text','maxlength="200"')+
+  entry('address2','Address line 2','text','maxlength="200"')+
+  entry('city','City','text','maxlength="100"')+
+  entry('state','State','text','maxlength="100"')+
+  entry('postalCode','PIN / Postal code','text','maxlength="15"')+
+  entry('country','Country','text','maxlength="80"')+
+  entry('website','Website (HTTPS)','url','maxlength="250"')+
+  entry('email','Email address','email','maxlength="200"')+
+  entry('phone','Contact number','tel','maxlength="30"')+
+  entry('alternatePhone','Alternate number','tel','maxlength="30"')+
+  entry('contactPerson','Contact person','text','maxlength="120"')+
+  `<label class="v3-vendor-notes">Notes<textarea name="notes" maxlength="1000" rows="3">${esc(info.notes||'')}</textarea></label>`;
+ const files=list(state.vendorFiles);
+ const attachments=files.map(file=>`<div class="v3-vendor-file"><div><b>${esc(file.name)}</b><small>${esc(file.category||'attachment')} · ${Math.ceil((file.byteLength||0)/1024)} KB</small></div>
+   ${button(file.category==='photo'?'View photo':'Download','vendor-download-file',file.id,'class="quiet"')}
+   ${button('Delete','vendor-delete-file',file.id,'class="quiet"')}</div>`).join('')||empty('No photos or attachments uploaded.');
+ const preview=state.vendorPreview?.tenantId===id?`<div class="v3-vendor-preview"><img src="${esc(state.vendorPreview.url)}" alt="${esc(state.vendorPreview.name)}"></div>`:'';
+ return panel('Vendor details — '+esc(vendor.name||id),
+  `<p class="v3-help">Vendor ID: ${esc(id)}. PAN, GSTIN and uploaded documents are private to cAdmin.</p>`+
+  form('v3-vendor-details-form',rows,'Save vendor details')+
+  `<div class="v3-vendor-uploads"><h3>Photos & attachments</h3><p>Up to 20 private files per vendor, 4 MB each. JPG, PNG, WebP, PDF, DOCX or XLSX. Documents are not public.</p>
+  <form id="v3-vendor-upload-form" class="v3-vendor-upload-form">
+   <label>File type<select name="category"><option value="photo">Photo</option><option value="attachment">Document / other attachment</option></select></label>
+   <label>Select file<input type="file" name="file" accept=".jpg,.jpeg,.png,.webp,.pdf,.docx,.xlsx" required></label>
+   <button type="submit" class="v3-button">Upload file</button>
+  </form>${preview}${attachments}</div>`,
+  'Business identity, statutory information, contact details and protected files.'
+ );
+}
+function vendors(){const data=list(state.tenantChoices);return panel('Vendors',`${form('v3-create-vendor',field('name','Vendor name','text','','required minlength="2" maxlength="120"')+field('tenantId','Vendor ID (optional — generated automatically)','text','','pattern="[A-Za-z0-9_-]{1,96}" maxlength="96"'),'Create vendor')+'<p class="v3-help">Enter the vendor name. The vendor ID is optional. New vendors start Pending until activated.</p>'}<div class="v3-table-wrap"><table><thead><tr><th>Vendor</th><th>Status</th><th>Manage</th></tr></thead><tbody>${data.map(v=>`<tr><td>${esc(v.name)}</td><td>${esc(v.status)}</td><td>${button('Vendor details','vendor-details',v.id,'class="quiet"')} ${button('Open operations','choose-vendor',v.id)} ${v.status!=='active'?button('Activate','activate-vendor',v.id):''}</td></tr>`).join('')}</tbody></table></div>${vendorDetailsPanel()}`,'cAdmin may inspect each vendor independently. No records are imported from earlier versions.');}
 function users(){
  const choices=isAdmin()?state.tenantChoices:{[state.tenantId]:{name:state.tenantId}};const vendorOptions=Object.entries(choices).map(([id,v])=>`<option value="${esc(id)}">${esc(v.name)}</option>`).join('');
  const roleFields=field('uid','Firebase user UID','text','','required')+`<label>Vendor<select name="tenantId" required>${vendorOptions}</select></label><label>Role<select name="role"><option value="customer">Customer</option><option value="tenantStaff">Vendor Staff</option>${isAdmin()?'<option value="tenantAdmin">Vendor Admin</option>':''}</select></label>`+field('customerId','Customer ID (required for customer role)');
@@ -159,6 +196,42 @@ appRoot.addEventListener('click',async e=>{const el=e.target.closest('[data-op],
  if(operation==='print-pi'||operation==='print-invoice'){printDocument(operation==='print-pi'?'pi':'invoice',el.dataset.id);return;}
  if(operation==='edit-order'){state.editingOrder=el.dataset.id;draw();return;}
  if(operation==='cancel-order'){const reason=prompt('Reason for cancellation (at least 10 characters):')||'';if(reason.trim().length<10){state.error='A cancellation reason of at least 10 characters is required';draw();return;}if(confirm('Cancel this order and release reserved stock?'))await execute('cancelOrder',{orderId:el.dataset.id,reason});return;}
+ if(operation==='vendor-details'){
+  if(!isAdmin())return;
+  state.vendorDetailId=el.dataset.id;state.vendorPreview=null;state.vendorDetails={};state.vendorFiles={};
+  state.error='';state.notice='';draw();
+  try{const result=await call('manageV3Tenant',{action:'getDetails',tenantId:state.vendorDetailId});
+    state.vendorDetails={legalName:state.tenantChoices[state.vendorDetailId]?.name||'',country:'India',...(result.details||{})};
+    state.vendorFiles=result.files||{};
+  }catch(err){state.error='Unable to load vendor details: '+(err?.message||String(err));}
+  draw();return;
+ }
+ if(operation==='vendor-download-file'){
+  if(!isAdmin()||!state.vendorDetailId)return;
+  try{
+   const r=await call('manageV3Tenant',{action:'readFile',tenantId:state.vendorDetailId,fileId:el.dataset.id});
+   const bytes=Uint8Array.from(atob(r.base64),c=>c.charCodeAt(0));
+   const blob=new Blob([bytes],{type:r.category==='photo'?r.contentType:'application/octet-stream'});
+   const url=URL.createObjectURL(blob);
+   if(r.category==='photo'){
+    if(state.vendorPreview?.url)URL.revokeObjectURL(state.vendorPreview.url);
+    state.vendorPreview={tenantId:state.vendorDetailId,url,name:r.name};draw();
+   }else{
+    const link=document.createElement('a');link.href=url;link.download=r.name;document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
+   }
+  }catch(err){state.error='Unable to open attachment: '+(err?.message||String(err));draw();}
+  return;
+ }
+ if(operation==='vendor-delete-file'){
+  if(!isAdmin()||!state.vendorDetailId||!confirm('Permanently delete this vendor attachment?'))return;
+  try{
+    await call('manageV3Tenant',{action:'deleteFile',tenantId:state.vendorDetailId,fileId:el.dataset.id});
+    delete state.vendorFiles[el.dataset.id];
+    if(state.vendorPreview?.url)URL.revokeObjectURL(state.vendorPreview.url);
+    state.vendorPreview=null;state.notice='Attachment deleted.';draw();
+  }catch(err){state.error='Unable to delete attachment: '+(err?.message||String(err));draw();}
+  return;
+ }
  if(operation==='activate-vendor'){if(!confirm('Activate this vendor for live orders?'))return;try{await call('manageV3Tenant',{action:'status',tenantId:el.dataset.id,status:'active'});state.notice='Vendor activated';await refresh();}catch(e){state.error=e.message;draw();}return;}
  if(operation==='select-pending-user'){const input=document.querySelector('#v3-role-form [name=uid]');if(input)input.value=el.dataset.id;return;}
  if(operation==='choose-vendor'){state.tenantId=el.dataset.id;state.customerId=null;state.view='orders';await refresh();return;}
@@ -212,6 +285,31 @@ appRoot.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,
   await execute('updateOrder',{orderId:d.orderId,lines,reason:d.reason});state.editingOrder=null;return;
  }
  if(f.id==='v3-role-form'){try{await call('assignV3UserRole',{...d,tenantId:d.tenantId});state.notice='User role assigned securely';}catch(err){state.error=err.message;}draw();return;}
+ if(f.id==='v3-vendor-details-form'){
+  if(!isAdmin()||!state.vendorDetailId)return;
+  try{
+    await call('manageV3Tenant',{action:'saveDetails',tenantId:state.vendorDetailId,details:d});
+    state.vendorDetails={...state.vendorDetails,...d};
+    state.notice='Vendor details saved successfully.';state.error='';draw();
+  }catch(err){state.error='Unable to save vendor details: '+(err?.message||String(err));draw();}
+  return;
+ }
+ if(f.id==='v3-vendor-upload-form'){
+  if(!isAdmin()||!state.vendorDetailId)return;
+  const file=f.elements.namedItem('file')?.files?.[0];
+  if(!file)return;
+  if(file.size>4*1024*1024){state.error='Attachment must be 4 MB or smaller.';draw();return;}
+  try{
+    const encoded=await new Promise((resolve,reject)=>{
+      const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file);
+    });
+    await call('manageV3Tenant',{action:'uploadFile',tenantId:state.vendorDetailId,category:d.category,
+      name:file.name,contentType:file.type,byteLength:file.size,base64:encoded});
+    const response=await call('manageV3Tenant',{action:'getDetails',tenantId:state.vendorDetailId});
+    state.vendorFiles=response.files||{};state.notice='Vendor attachment uploaded privately.';state.error='';draw();
+  }catch(err){state.error='Unable to upload attachment: '+(err?.message||String(err));draw();}
+  return;
+ }
  if(f.id==='v3-create-vendor'){try{
   const name=String(d.name||'').trim();
   if(name.length<2||name.length>120)throw Error('Enter a vendor name between 2 and 120 characters.');
