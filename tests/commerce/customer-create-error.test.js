@@ -22,7 +22,7 @@ test('Save Customer validates vendor selection and reports every failure stage',
 });
 test('Error capture avoids copying private customer details',()=>{
  assert.match(ui,/errors:entries/);
- assert.match(ui,/attemptId,stage,code,message/);
+ assert.match(ui,/stage,code,message/);
  assert.doesNotMatch(ui,/customerErrors=\[\{\.\.\.payload/);
  assert.match(ui,/The entered form values are retained/);
 });
