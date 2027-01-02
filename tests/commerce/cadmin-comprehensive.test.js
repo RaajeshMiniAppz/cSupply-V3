@@ -37,7 +37,7 @@ test('cAdmin vendor-context operations are available from cAdmin portal and requ
  assert.match(ui,/const manager=\(\)=>canEditVendor\(\)/);
  assert.match(ui,/canEditVendor\(\)\?form\('v3-product-form'/);
  assert.match(ui,/canManage\?form\('v3-supplier-form',supplierForm/);
- assert.match(ui,/manager\(\)\?form\('v3-customer-form'/);
+ assert.match(ui,/canManage\?form\('v3-customer-form',fields/);
  assert.match(ui,/manager\(\)\?form\('v3-pricing-form'/);
 });
 test('role assignment persists authorized same-vendor customer ID and verifies customer is active',()=>{
