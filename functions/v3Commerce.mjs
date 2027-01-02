@@ -97,11 +97,27 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
       platform.events[tenantId+'_'+id]={...ev,tenantId,vendorName:tenant.name||tenantId,source:'commerce'};
    }
    platform.actionCounts.pendingUsers=Object.values(profiles).filter(p=>p?.status==='pending').length;
+   // cAdmin-only Auth status, looked up server-side. Email verification cannot be
+   // inferred from self-submitted RTDB profiles and must never be client-controlled.
+   const verification={};
+   const pending=Object.entries(profiles).filter(([,p])=>p?.status==='pending').slice(0,100);
+   for(let n=0;n<pending.length;n+=100){
+     const chunk=pending.slice(n,n+100);
+     try{
+       const result=await getAuth().getUsers(chunk.map(([uid])=>({uid})));
+       for(const user of result.users)verification[user.uid]={emailVerified:user.emailVerified,disabled:user.disabled};
+       for(const missing of result.notFound||[])if(missing.uid)verification[missing.uid]={missing:true};
+     }catch(e){
+       // Fail closed: unknown status means no verified badge or role-assignment
+       // readiness claim, not a bypass of the callable's authoritative check.
+       console.warn('Unable to check pending user Auth states',e.code||e.message);
+     }
+   }
    const audit=Object.fromEntries([
     ...Object.entries(roleAudit).map(([id,e])=>['role_'+id,{...e,source:'roles'}]),
     ...Object.entries(platform.events)
    ].sort((a,b)=>(Number(b[1].at)||0)-(Number(a[1].at)||0)).slice(0,250));
-   return {profiles:Object.fromEntries(Object.entries(profiles).slice(-250)),audit,platform};
+   return {profiles:Object.fromEntries(Object.entries(profiles).slice(-250)),verification,audit,platform};
  }
  if(action==='listVendors'){
    if(!request.auth||!cAdmin(request.auth))fail('permission-denied','cAdmin required');
