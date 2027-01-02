@@ -1,0 +1,44 @@
+name: cSupply V3 - Package Complete Source
+on:
+  workflow_dispatch:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+jobs:
+  package:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' && github.event.issue.number == 2 &&
+       github.event.comment.user.login == github.repository_owner &&
+       github.event.comment.body == '/package-v3-full-source')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify release version and syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module -e "import p from './package.json' with {type:'json'}; if(p.version!=='1.20.0') process.exit(2)"
+          node --check functions/v3Commerce.mjs
+          node --check functions/manageV3CustomerVendors.mjs
+          node --check functions/manageV3Lifecycle.mjs
+      - name: Make complete source ZIP with deployment instructions
+        shell: bash
+        run: |
+          set -euo pipefail
+          git ls-files -z | xargs -0 -r -n1 printf '%s\n' | grep -E '(^|/)(\.env|id_rsa|\.pem|secret|token)(\.|$)' && { echo "::error::Review unexpected secret-looking tracked filenames"; exit 4; } || true
+          git archive --format=zip --prefix=cSupply-V3.20-Full-Source/ HEAD -o "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip"
+          unzip -t "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip" | tail -n 1
+          unzip -Z1 "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip" | grep -q 'functions/manageV3CustomerVendors.mjs'
+          unzip -Z1 "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip" | grep -q 'src/commerce-main.js'
+          unzip -Z1 "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip" | grep -q 'package.json'
+          sha256sum "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: csupply-v3-20-full-source
+          path: ${{ runner.temp }}/cSupply-V3.20-Full-Source.zip
+          if-no-files-found: error
+          retention-days: 30
