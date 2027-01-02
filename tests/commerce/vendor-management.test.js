@@ -6,7 +6,7 @@ const entry=readFileSync(new URL('../../functions/index.mjs',import.meta.url),'u
 const ui=readFileSync(new URL('../../src/commerce-main.js',import.meta.url),'utf8');
 test('manageV3Tenant is exported and App Check enforced in shared project',()=>{
  assert.match(entry,/export \{manageV3Tenant\} from '\.\/manageV3Tenant\.mjs'/);
- assert.match(server,/onCall\(\{region:'asia-southeast1',enforceAppCheck:true\}/);
+ assert.match(server,/onCall\(\{region:'asia-southeast1',enforceAppCheck:true/);
  assert.match(server,/const ROOT='Versions\/Version3_0'/);
 });
 test('only a verified signed cAdmin may create vendors or change status',()=>{
