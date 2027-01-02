@@ -1,0 +1,56 @@
+name: cSupply V3 - Deploy Vendor Management Callable
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type DEPLOY-V3-VENDOR-MANAGEMENT to deploy only manageV3Tenant"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: csupply-v3-vendor-management
+  cancel-in-progress: false
+jobs:
+  release:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirmation == 'DEPLOY-V3-VENDOR-MANAGEMENT') ||
+      (github.event_name == 'issue_comment' && github.event.issue.number == 2 &&
+       github.event.comment.user.login == github.repository_owner &&
+       github.event.comment.body == '/deploy-v3-vendor-management')
+    environment: csupply-v3-firebase
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify cAdmin-only V3 vendor function and tests
+        run: |
+          set -euo pipefail
+          test -f functions/manageV3Tenant.mjs
+          node --check functions/manageV3Tenant.mjs
+          node --test tests/commerce/vendor-management.test.js
+          node --test functions/v3-bootstrap-policy.test.mjs
+      - name: Authenticate existing Firebase deployment identity
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.V3_FIREBASE_SERVICE_ACCOUNT }}
+          project_id: csupply-fb75b
+      - name: Install scoped Firebase deploy tools
+        run: |
+          npm --prefix functions install --no-audit --no-fund
+          npm install --no-save --no-package-lock --no-audit --no-fund firebase-tools
+      - name: Deploy ONLY the V3 vendor management callable
+        run: npx firebase deploy --config firebase.v3-functions.json --project csupply-fb75b --only functions:csupply-v3:manageV3Tenant --non-interactive
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Verify deployed vendor callable is ACTIVE
+        run: |
+          set -euo pipefail
+          STATE="$(gcloud functions describe manageV3Tenant --gen2 --region asia-southeast1 --project csupply-fb75b --format='value(state)')"
+          echo "manageV3Tenant state: $STATE"
+          test "$STATE" = "ACTIVE"
+      - name: Confirm production scope
+        run: echo "V3-only vendor callable deployed; no RTDB rules, existing vendor data, or legacy functions changed by this release."
