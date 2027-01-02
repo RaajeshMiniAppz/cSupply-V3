@@ -2,12 +2,12 @@
  * Read-only integrity audit for cSupply V3.
  * Prints aggregate counts and problem categories, NEVER personal data/identifiers.
  */
-import {initializeApp,applicationDefault} from 'firebase-admin/app';
+import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
 import {getDatabase} from 'firebase-admin/database';
 const root='Versions/Version3_0';
 const dbUrl='https://csupply-fb75b-default-rtdb.asia-southeast1.firebasedatabase.app';
 if(!process.env.GOOGLE_APPLICATION_CREDENTIALS)throw Error('Trusted Google credentials required');
-initializeApp({credential:applicationDefault(),projectId:'csupply-fb75b',databaseURL:dbUrl});
+const app=initializeApp({credential:applicationDefault(),projectId:'csupply-fb75b',databaseURL:dbUrl});
 const db=getDatabase();
 const [tenant,mem,profile,roleAudit,demo]=await Promise.all([
  db.ref(root+'/tenants').get(),
@@ -86,5 +86,6 @@ for(const [id,v] of Object.entries(vendors)){
 }
 summary.dataIntegrityFlags=Object.values(summary.findings).reduce((a,b)=>a+b,0);
 console.log(JSON.stringify(summary,null,2));
+await deleteApp(app); // Release open RTDB connection so the read-only CI job exits.
 // Read-only audit completed even if findings require manual remediation.
 // No financial records, customer PII, PAN, GSTIN or IDs are printed.
