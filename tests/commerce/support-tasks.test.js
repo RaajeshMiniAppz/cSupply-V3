@@ -44,7 +44,7 @@ test('All attachments are validated and stored privately under V3-only prefix',(
  assert.match(backend,/getStorage\(\)\.bucket/);
  assert.doesNotMatch(backend,/getSignedUrl|makePublic|publicUrl/);
  assert.match(module,/\.jpg,\.jpeg,\.png,\.webp,\.pdf,\.docx,\.xlsx/);
- assert.match(module,/file\.size>4\*1024\*1024/);
+ assert.match(module,/f\.size>4\*1024\*1024/);
 });
 test('Open and Closed support lists scroll on mobile and use cSupply palette',()=>{
  assert.match(css,/\.v3-support-scroll/);
