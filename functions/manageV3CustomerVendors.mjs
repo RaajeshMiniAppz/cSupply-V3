@@ -29,23 +29,29 @@ export const manageV3CustomerVendors=onCall({region:'asia-southeast1',enforceApp
  let vendors;try{vendors=normalizeV3VendorIds(d.vendorIds)}catch(e){fail('invalid-argument',e.message)}
  const details=action==='assign'?null:(()=>{try{return normalizeV3Customer(d.details)}catch(e){fail('invalid-argument',e.message)}})();
  const eventKey=db.ref(ROOT+'/roleAudit').push().key;
+ // Admin SDK transactions may first invoke their handler with null before a
+ // local RTDB cache is populated. Seed only from an explicitly read V3 snapshot;
+ // RTDB server revision validation retries against the latest committed state.
+ const initial=(await db.ref(ROOT).get()).val();
+ if(!initial?.tenants)fail('failed-precondition','V3 tenant namespace is unavailable');
  let failure=null;
  const tx=await db.ref(ROOT).transaction(current=>{
   failure=null;
-  if(!current){failure='V3 namespace is unavailable';return;}
-  const directory=current.customerDirectory||{},prior=directory[id];
+  const data=current??structuredClone(initial);
+  if(!data?.tenants){failure='V3 namespace is unavailable';return;}
+  const directory=data.customerDirectory||{},prior=directory[id];
   if(action==='create'&&prior){failure='Customer already exists';return;}
   if(action==='update'&&!prior){failure='Choose an existing global customer';return;}
   if(prior&&['frozen','archived'].includes(prior.status)){failure='Restore global customer before editing';return;}
   const sourceTenantId=d.sourceTenantId;
   const legacy=action==='assign'&&!prior&&typeof sourceTenantId==='string'&&ID.test(sourceTenantId)?
-    current.tenants?.[sourceTenantId]?.customers?.[id]:null;
+    data.tenants?.[sourceTenantId]?.customers?.[id]:null;
   if(action==='assign'&&!prior&&!legacy){failure='Choose a global or existing vendor customer before assigning';return;}
   let mergedVendors;
   try{mergedVendors=new Set(mergeV3CustomerVendorIds({...prior?.vendorIds,...(legacy?{[sourceTenantId]:true}:{})},vendors));}
   catch(e){failure=e.message;return;}
   for(const tenantId of mergedVendors){
-    const tenant=current.tenants?.[tenantId];
+    const tenant=data.tenants?.[tenantId];
     if(!tenant||tenant.status!=='active'){failure='Vendor must exist and be active: '+tenantId;return;}
     const linked=tenant.customers?.[id];
     if(linked&&['frozen','archived'].includes(linked.status)){
@@ -62,9 +68,9 @@ export const manageV3CustomerVendors=onCall({region:'asia-southeast1',enforceApp
   const merged={...prior,...common(recordDetails),id,status:details?.status||prior?.status||'active',
     vendorIds:Object.fromEntries([...mergedVendors].map(v=>[v,true])),
     createdAt:prior?.createdAt||now,createdBy:prior?.createdBy||actor.uid,updatedAt:now,updatedBy:actor.uid};
-  current.customerDirectory??={};current.customerDirectory[id]=merged;
+  data.customerDirectory??={};data.customerDirectory[id]=merged;
   for(const tenantId of mergedVendors){
-    const tenant=current.tenants[tenantId],old=tenant.customers?.[id];
+    const tenant=data.tenants[tenantId],old=tenant.customers?.[id];
     tenant.customers??={};
     tenant.customers[id]={...old,...common(merged),id,
       status:details?.status||old?.status||merged.status,globalCustomerId:id,
@@ -73,10 +79,10 @@ export const manageV3CustomerVendors=onCall({region:'asia-southeast1',enforceApp
       assignedAt:old?.assignedAt||now,assignedBy:old?.assignedBy||actor.uid};
   }
   // This directory row is an identity link, not a shared price/ledger or role grant.
-  current.roleAudit??={};
-  current.roleAudit[eventKey]={operation:action==='create'?'createGlobalCustomer':action==='update'?'updateGlobalCustomer':'assignCustomerVendors',
+  data.roleAudit??={};
+  data.roleAudit[eventKey]={operation:action==='create'?'createGlobalCustomer':action==='update'?'updateGlobalCustomer':'assignCustomerVendors',
     actorUid:actor.uid,customerId:id,tenantIds:[...mergedVendors],at:now};
-  return current;
+  return data;
  },undefined,false);
  if(!tx.committed)fail('failed-precondition',failure||'Customer links were not saved');
  return {ok:true,customerId:id,vendorIds:Object.keys(tx.snapshot.val()?.customerDirectory?.[id]?.vendorIds||{}),operation:action};
