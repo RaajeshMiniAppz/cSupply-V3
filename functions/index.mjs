@@ -6,3 +6,5 @@ export {ensureV3BootstrapCAdmin} from './ensureV3BootstrapCAdmin.mjs';
 export {manageV3DemoData} from './manageV3DemoData.mjs';
 
 export {manageV3Invitation,acceptV3Invitation} from './v3Invitations.mjs';
+
+export {manageV3Lifecycle} from './manageV3Lifecycle.mjs';

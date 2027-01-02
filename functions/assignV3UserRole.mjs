@@ -46,6 +46,8 @@ export const assignV3UserRole=onCall({region:'asia-southeast1',enforceAppCheck:t
  const profile=(await db.ref(`${ROOT}/profiles/${uid}`).get()).val();
  if(!profile||profile.uid!==uid||profile.email!==target.email)throw new HttpsError('failed-precondition','Complete the new V3 profile first');
  const existing=(await db.ref(`${ROOT}/memberships/${uid}`).get()).val();
+ if(['frozen','archived'].includes(existing?.accessStatus))
+   throw new HttpsError('failed-precondition','Restore frozen or archived V3 user access before assigning a new role');
  if(existing?.tenantId&&existing.tenantId!==tenantId&&!cAdmin)throw new HttpsError('permission-denied','Cross-tenant reassignment requires cAdmin review');
  const auditKey=db.ref(`${ROOT}/roleAudit`).push().key;
  const now=Date.now();

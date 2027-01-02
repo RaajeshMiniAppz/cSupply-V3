@@ -29,8 +29,10 @@ function safeId(id){if(!isId(id))fail('invalid-argument','Invalid record identif
 async function createOrUpdate(ctx,collection,id,body,{createOnly=false}={}){
  safeId(id);const path=`${ROOT}/tenants/${ctx.tenantId}/${collection}/${id}`;
  const record={...body,updatedBy:ctx.uid,updatedAt:Date.now()};
- const tx=await ctx.db.ref(path).transaction(old=>createOnly&&old!==null?undefined:{...old,...record},undefined,false);
- if(!tx.committed)fail('already-exists','Record exists');
+ const tx=await ctx.db.ref(path).transaction(old=>
+   (old?.status==='frozen'||old?.status==='archived'||(createOnly&&old!==null))
+     ?undefined:{...old,...record},undefined,false);
+ if(!tx.committed)fail('failed-precondition','Record already exists, is frozen, archived or cannot be updated');
  await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/activity`).push(audit(ctx,'upsert'+collection,{id}));
  return {ok:true,id};
 }
@@ -125,7 +127,9 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
    return {vendors:Object.fromEntries(Object.entries(data).slice(0,100).map(([id,x])=>[id,{id,name:x.name,status:x.status}]))};
  }
  const ctx=await context(request.auth,d.tenantId);
- if(ctx.vendor.status==='suspended'&&!ctx.admin&&action!=='getWorkspace')fail('failed-precondition','Vendor operations suspended');
+ if(['suspended','frozen','archived'].includes(ctx.vendor.status)&&
+   !['getWorkspace','getCustomerPreview'].includes(action))
+   fail('failed-precondition','Vendor is frozen, archived or suspended; restore before making changes');
  if(action==='getWorkspace'||action==='getCustomerPreview'){
    const catalog=(await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/catalog`).get()).val()||{};
    const ledger=(await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/ledger`).get()).val()||{};
@@ -150,7 +154,9 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
  if(action==='saveSupplier'){
   allow(ctx,'catalog');const supplierId=safeId(d.id||randomUUID().replaceAll('-',''));
   const name=validateText(d.name,160),email=d.email?validateText(d.email,160):'';
-  return createOrUpdate(ctx,'suppliers',supplierId,{id:supplierId,name,email,phone:String(d.phone||'').slice(0,25),status:d.status==='inactive'?'inactive':'active'});
+  const phone=String(d.phone||'').trim();
+  if(phone.length>30||(phone&&!/^\+?[0-9 ()-]{7,30}$/.test(phone)))fail('invalid-argument','Invalid supplier phone');
+  return createOrUpdate(ctx,'suppliers',supplierId,{id:supplierId,name,email,phone,status:d.status==='inactive'?'inactive':'active'});
  }
  if(action==='saveProduct'){
   allow(ctx,'catalog');const id=safeId(d.id||randomUUID().replaceAll('-',''));
@@ -158,16 +164,29 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
   if(salePrice>mrp)fail('invalid-argument','Discounted price must not exceed MRP');
   const taxPercent=percentage(Number(d.taxPercent??0));
   const supplierId=d.supplierId?String(d.supplierId):'';
-  if(supplierId){safeId(supplierId);const supplier=await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/suppliers/${supplierId}`).get();if(!supplier.exists())fail('invalid-argument','Select an existing supplier');}
+  if(supplierId){safeId(supplierId);const supplier=await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/suppliers/${supplierId}`).get();if(!supplier.exists()||supplier.val()?.status!=='active')fail('invalid-argument','Select an active supplier');}
   return createOrUpdate(ctx,'catalog',id,{id,name:validateText(d.name,160),category:validateText(d.category||'General',80),description:String(d.description||'').slice(0,500),unit:validateText(d.unit||'piece',30),mrp,salePrice,taxPercent,supplierId,active:d.active!==false,stock:Number.isInteger(d.stock)&&d.stock>=0?d.stock:0});
  }
  if(action==='saveCustomer'){
   allow(ctx,'settings');const id=safeId(d.id||randomUUID().replaceAll('-',''));
-  return createOrUpdate(ctx,'customers',id,{id,name:validateText(d.name,160),email:d.email?validateText(d.email,160):'',status:d.status==='inactive'?'inactive':'active'});
+  const email=d.email?validateText(d.email,160):'';
+  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail('invalid-argument','Invalid customer email');
+  const phone=String(d.phone||'').trim(),address1=String(d.address1||'').trim(),address2=String(d.address2||'').trim();
+  const city=String(d.city||'').trim(),state=String(d.state||'').trim(),postalCode=String(d.postalCode||'').trim();
+  const website=String(d.website||'').trim(),contactPerson=String(d.contactPerson||'').trim();
+  if(phone.length>30||address1.length>200||address2.length>200||city.length>100||state.length>100||
+     postalCode.length>20||contactPerson.length>120||website.length>250)
+     fail('invalid-argument','Customer contact or address field exceeds its limit');
+  if(phone&&!/^\+?[0-9 ()-]{7,30}$/.test(phone))fail('invalid-argument','Invalid customer phone');
+  if(website){let url;try{url=new URL(website)}catch{fail('invalid-argument','Invalid customer website')}
+    if(url.protocol!=='https:'||url.username||url.password)fail('invalid-argument','Customer website must use HTTPS');}
+  return createOrUpdate(ctx,'customers',id,{id,name:validateText(d.name,160),email,phone,
+   address1,address2,city,state,postalCode,website,contactPerson,
+   status:d.status==='inactive'?'inactive':'active'});
  }
  if(action==='savePricing'){
   allow(ctx,'settings');const customerId=safeId(d.customerId);
-  const cust=await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/customers/${customerId}`).get();if(!cust.exists())fail('not-found','Customer not registered with this vendor');
+  const cust=await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/customers/${customerId}`).get();if(!cust.exists()||cust.val()?.status!=='active')fail('failed-precondition','Customer must be active before changing special prices');
   const policy=sanitizePolicy({defaultDiscountPercent:Number(d.defaultDiscountPercent||0),productDiscounts:d.productDiscounts||{}});
   const catalog=(await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/catalog`).get()).val()||{};
   for(const id of Object.keys(policy.productDiscounts))if(!catalog[id])fail('invalid-argument','Unknown product '+id);

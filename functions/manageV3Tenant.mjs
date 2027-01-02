@@ -24,9 +24,22 @@ export const manageV3Tenant=onCall({region:'asia-southeast1',enforceAppCheck:tru
    await audit.set({operation:'createTenant',actorUid:auth.uid,tenantId,at:now});
    return {ok:true,tenantId};
  }
+ if(action==='update'){
+   if(typeof name!=='string'||name.trim().length<2||name.trim().length>120)
+      throw new HttpsError('invalid-argument','Invalid vendor name');
+   const old=(await node.get()).val();
+   if(!old)throw new HttpsError('not-found','Vendor does not exist');
+   if(['frozen','archived'].includes(old.status))
+      throw new HttpsError('failed-precondition','Restore vendor before editing its name');
+   await node.update({name:name.trim(),updatedAt:now,updatedBy:auth.uid});
+   await audit.set({operation:'updateVendorName',actorUid:auth.uid,tenantId,at:now});
+   return {ok:true,tenantId,name:name.trim()};
+ }
  if(action==='status'){
    if(!['active','suspended'].includes(status))throw new HttpsError('invalid-argument','Invalid status');
    const existing=await node.get();if(!existing.exists())throw new HttpsError('not-found','Vendor not found');
+   if(['frozen','archived'].includes(existing.val()?.status))
+     throw new HttpsError('failed-precondition','Restore vendor using the dedicated lifecycle action');
    await node.update({status,updatedAt:now,updatedBy:auth.uid});
    await audit.set({operation:'tenantStatus',actorUid:auth.uid,tenantId,status,at:now});
    return {ok:true,tenantId,status};

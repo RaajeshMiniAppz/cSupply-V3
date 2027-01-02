@@ -45,3 +45,18 @@
 .v3-action-row{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
 .v3-action-row .v3-button{min-height:37px}
 @media(max-width:640px){.v3-kpi>div{padding:12px}}
+
+/* V3 cAdmin menu customization and safe record-management controls */
+.v3-nav-sort{display:flex;align-items:stretch;gap:3px;min-width:0;cursor:grab}
+.v3-nav-sort .v3-nav-item{flex:1;min-width:0}
+.v3-reorder-btn{flex:0 0 26px;border:1px solid #ddd0c1;color:#684b36;border-radius:7px;background:#fff9f1;font-weight:700;cursor:pointer;padding:0}
+.v3-reorder-btn:disabled{opacity:.28;cursor:default}
+.v3-menu-toggle{display:block;width:calc(100% - 20px);margin:5px 10px 11px!important;padding:9px 10px!important;font-size:12px!important;border-radius:9px}
+.v3-manage-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:180px}
+.v3-manage-actions .v3-button{font-size:11px;padding:8px 10px}
+.v3-record-id{display:block;font-size:10px;color:#83766d;margin-top:4px;overflow-wrap:anywhere}
+.v3-inline-edit{padding:20px;border:1px solid #e4d9ce;background:#fcf9f5;border-radius:14px;margin-top:17px}
+.v3-inline-edit h3{margin:0 0 12px}
+.v3-inline-edit p{font-size:12px;color:#776a60}
+.v3-manage-actions button:focus-visible,.v3-reorder-btn:focus-visible{outline:2px solid #965532;outline-offset:2px}
+@media(max-width:750px){.v3-manage-actions{min-width:160px}.v3-inline-edit{padding:13px}.v3-nav-sort .v3-reorder-btn{min-height:36px}}
