@@ -1,0 +1,33 @@
+name: cSupply V3 - Audit Live cAdmin Function Inventory
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: >-
+      github.event.issue.number == 2 &&
+      github.event.comment.user.login == github.repository_owner &&
+      github.event.comment.body == '/audit-v3-cadmin-functions'
+    environment: csupply-v3-firebase
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.V3_FIREBASE_SERVICE_ACCOUNT }}
+          project_id: csupply-fb75b
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Inspect callable availability and runtime state
+        shell: bash
+        run: |
+          set -euo pipefail
+          for FN in ensureV3BootstrapCAdmin v3Commerce manageV3Tenant assignV3UserRole manageV3DemoData; do
+            if STATE=$(gcloud functions describe "$FN" --gen2 --region=asia-southeast1 --project=csupply-fb75b --format='value(state)' 2>/tmp/v3-inventory-error); then
+              echo "$FN: ${STATE:-UNKNOWN}"
+            else
+              echo "$FN: NOT_FOUND_OR_NOT_ACCESSIBLE"
+            fi
+          done
+          echo "READ ONLY. No Auth, RTDB, Storage, functions or hosting changes."
