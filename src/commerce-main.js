@@ -1,5 +1,5 @@
 import {initializeApp,getApps,getApp} from 'firebase/app';
-import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithEmailAndPassword,signOut,sendPasswordResetEmail} from 'firebase/auth';
+import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,sendPasswordResetEmail,sendEmailVerification,reload} from 'firebase/auth';
 import {getDatabase,ref,get,set,serverTimestamp} from 'firebase/database';
 import {getFunctions,httpsCallable} from 'firebase/functions';
 import {initializeAppCheck,ReCaptchaEnterpriseProvider} from 'firebase/app-check';
@@ -14,7 +14,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const list=x=>Object.entries(x||{}).map(([id,v])=>({id,...v}));
 const uid=()=>crypto.randomUUID().replaceAll('-','');
-const state={user:null,role:'guest',status:'signed-out',profile:null,tenantId:null,customerId:null,tenantChoices:{},adminData:null,workspace:null,customerChoices:{},view:'home',menu:false,loading:false,notice:'',error:'',cart:{},edit:null,editingOrder:null,previewRole:'customer',portal:'customer',vendorDetailId:null,vendorDetails:{},vendorFiles:{},vendorPreview:null};
+const state={user:null,role:'guest',status:'signed-out',profile:null,tenantId:null,customerId:null,tenantChoices:{},adminData:null,workspace:null,customerChoices:{},view:'home',menu:false,loading:false,notice:'',error:'',cart:{},edit:null,editingOrder:null,previewRole:'customer',portal:'customer',vendorDetailId:null,vendorDetails:{},vendorFiles:{},vendorPreview:null,selectedPendingUid:null,selectedPendingRole:null,invitations:{},inviteRole:'customer',inviteEmail:''};
 const actions=Object.freeze({customer:[['home','Home'],['shop','Shop'],['orders','My Orders'],['documents','My Bills'],['profile','Account']],vendor:[['home','Overview'],['orders','Orders'],['catalog','Products'],['suppliers','Suppliers'],['customers','Customers'],['users','Users & Roles'],['pricing','Special Prices'],['documents','PI & Invoices'],['payments','Payments'],['reports','Reports'],['settings','Settings']],cAdmin:[['home','Overview'],['vendors','Vendors'],['users','Users & Roles'],['approvals','Approvals'],['audit','Audit'],['orders','Orders'],['catalog','Products'],['suppliers','Suppliers'],['customers','Customers'],['pricing','Special Prices'],['documents','PI & Invoices'],['payments','Payments'],['reports','Reports'],['settings','Data & Settings'],['profile','My Profile']]});
 const isAdmin=()=>state.role==='cAdmin';
 const vendorIdentity=()=>state.role==='tenantAdmin'||state.role==='tenantStaff';
@@ -39,6 +39,11 @@ async function refresh(){
  state.loading=true;draw();
  try{
   if(isAdmin()){const [r,admin]=await Promise.all([call('v3Commerce',{action:'listVendors'}),call('v3Commerce',{action:'getAdminWorkspace'})]);if(generation!==dataGeneration)return;state.adminData=admin;state.tenantChoices=r.vendors||{};if(state.tenantId&&!state.tenantChoices[state.tenantId]){state.tenantId=null;state.customerId=null;} /* Never silently choose another vendor for a cAdmin. */ }
+  if(state.role==='cAdmin'||state.role==='tenantAdmin'){
+    const invited=await call('manageV3Invitation',{action:'list',tenantId:state.tenantId||null});
+    if(generation!==dataGeneration)return;
+    state.invitations=invited.invitations||{};
+  }else state.invitations={};
   if(state.tenantId){const w=await commerce('getWorkspace');if(generation!==dataGeneration)return;state.customerChoices=elevated()?w.customers||{}:{};if(state.customerId&&elevated()&&!state.customerChoices[state.customerId])state.customerId=null;
     if(isCustomerPreview()){
       state.workspace=state.customerId?await commerce('getCustomerPreview',{customerId:state.customerId}):null;
@@ -46,7 +51,7 @@ async function refresh(){
   state.error='';
  }catch(e){if(generation===dataGeneration){state.error=e.message;state.workspace=null;}}finally{if(generation===dataGeneration){state.loading=false;draw();}}
 }
-async function observe(user){const generation=++authGeneration;dataGeneration++;const stillCurrent=()=>generation===authGeneration && auth.currentUser?.uid===user?.uid;state.user=user;state.profile=null;state.workspace=null;state.adminData=null;state.customerChoices={};state.vendorDetailId=null;state.vendorDetails={};state.vendorFiles={};state.vendorPreview=null;state.role='guest';state.portal='customer';state.tenantId=null;state.customerId=null;state.error='';state.notice='';
+async function observe(user){const generation=++authGeneration;dataGeneration++;const stillCurrent=()=>generation===authGeneration && auth.currentUser?.uid===user?.uid;state.user=user;state.profile=null;state.workspace=null;state.adminData=null;state.customerChoices={};state.invitations={};state.inviteRole='customer';state.inviteEmail='';state.selectedPendingUid=null;state.selectedPendingRole=null;state.vendorDetailId=null;state.vendorDetails={};state.vendorFiles={};state.vendorPreview=null;state.role='guest';state.portal='customer';state.tenantId=null;state.customerId=null;state.error='';state.notice='';
  if(!user){state.status='signed-out';draw();return;}
  state.status='loading';draw();
  try{
@@ -54,6 +59,15 @@ async function observe(user){const generation=++authGeneration;dataGeneration++;
    try{await call('ensureV3BootstrapCAdmin',{});await user.getIdToken(true);}catch(e){state.error='cAdmin activation requires the trusted Firebase bootstrap function and App Check.';}
   }
   const token=await user.getIdTokenResult();if(!stillCurrent())return;
+  if(user.emailVerified&&token.claims.csupplyV3CAdmin!==true&&!allowed.includes(String(user.email||'').toLowerCase())){
+    try{
+      const activation=await call('acceptV3Invitation',{});
+      if(!stillCurrent())return;
+      if(activation?.activated)state.notice='Your V3 invitation has been activated automatically.';
+    }catch(e){
+      if(stillCurrent())state.error='Invitation activation unavailable: '+(e?.message||String(e));
+    }
+  }
   if(user.emailVerified&&token.claims.csupplyV3CAdmin===true){state.role='cAdmin';state.portal='cAdmin';state.status='ready';state.view='home';draw();await refresh();return;}
   const p=await get(ref(db,`${ROOT}/profiles/${user.uid}`));if(!stillCurrent())return;
   if(!p.exists()){state.status='profile-required';state.view='profile';draw();return;}
@@ -83,10 +97,15 @@ function topContext(){
 function header(){const nav=navItems();return `<header class="v3-top"><button class="v3-logo" data-route="home"><span>c</span> cSupply <em>V3</em></button>${topContext()}<div class="v3-top-actions">${state.user?`<span class="v3-role-pill">${esc(state.role==='cAdmin'?'cAdmin':state.role==='tenantAdmin'?'Vendor Admin':state.role==='tenantStaff'?'Vendor Staff':state.role==='customer'?'Customer':'Pending')}</span>`:''}<button class="v3-profile-toggle" data-op="profile-menu" aria-label="My profile"><span class="v3-avatar">${esc(userName().slice(0,2).toUpperCase())}</span><span>My profile</span>⌄</button></div></header>${state.menu?profileMenu():''}<aside class="v3-side"><div class="v3-side-label">${isCustomerPreview()?'CUSTOMER PORTAL · ASSISTED ACTIONS':isAdminPortal()?'cADMIN':isVendor()?'VENDOR':'CUSTOMER'} PORTAL</div>${nav.map(([id,label])=>`<button class="v3-nav-item ${state.view===id?'selected':''}" data-route="${id}">${esc(label)}</button>`).join('')}<div class="v3-side-footer"><span class="v3-dot"></span> V3.18 · Existing Firebase<br><small>${isCustomerPreview()?'Assisted actions identify who completed them':'Tenant-protected operations'}</small></div></aside><nav class="v3-mobile-nav">${nav.map(([id,label])=>`<button class="${state.view===id?'selected':''}" data-route="${id}">${esc(label)}</button>`).join('')}</nav>`;}
 
 function profileMenu(){return `<div class="v3-profile-menu"><b>${esc(userName())}</b><span>${esc(state.user?.email||'Not signed in')}</span><span>Role: ${esc(state.role)}</span>${state.user?`<button data-route="profile">Account details</button><button data-op="logout">Sign out</button>`:loginForm()}</div>`;}
-function loginForm(){return `<form id="v3-login-form" class="v3-form"><label>Email<input type="email" name="email" required autocomplete="username"></label><label>Password<input type="password" name="password" required autocomplete="current-password"></label><button type="submit" class="v3-button">Sign in</button><button class="v3-button quiet" data-op="google" type="button">Continue with Google</button><button class="v3-link" data-op="reset" type="button">Forgot password?</button></form>`;}
+function loginForm(){return `<form id="v3-login-form" class="v3-form"><label>Email<input type="email" name="email" required autocomplete="username"></label><label>Password<input type="password" name="password" required autocomplete="current-password"></label><button type="submit" class="v3-button">Sign in</button><button type="button" class="v3-button quiet" data-op="signup">Create account</button><button class="v3-button quiet" data-op="google" type="button">Continue with Google</button><button class="v3-link" data-op="reset" type="button">Forgot password?</button></form>`;}
 function profile(){const a=state.user;if(!a)return panel('Welcome to cSupply',`<p>Browse the interface and sign in from the profile menu to access your business data.</p>${loginForm()}`,'One workspace for customers, vendors and cAdmin.');
+ if(state.status==='profile-required'&&!a.emailVerified)return panel('Verify your email',
+ `<p>Verify ${esc(a.email)} before a pending invitation can automatically assign your vendor and role.</p>
+ <div class="v3-action-row">${button('Send verification email','send-verification')}${button('I verified my email — refresh','check-verification')}</div>`,
+ 'Open the verification email first, then refresh your status. You do not need an administrator to enter your UID.');
  if(state.status==='profile-required')return panel('Complete your profile',`<form id="v3-onboarding" class="v3-form cols"><label>Full name<input name="displayName" value="${esc(a.displayName||'')}" required maxlength="100"></label><label>Phone<input name="phone"></label><label>Organization<input name="organization"></label><label>Requested vendor<input name="requestedVendor"></label><label>Join as<select name="accountIntent"><option value="customer">Customer</option><option value="vendor">Vendor team</option></select></label><button class="v3-button">Submit profile</button></form>`,'Your role will be assigned by an authorized administrator.');
- return panel('My profile',`<dl class="v3-details"><dt>Name</dt><dd>${esc(userName())}</dd><dt>Email</dt><dd>${esc(a.email)}</dd><dt>Role</dt><dd><b>${esc(state.role)}</b></dd><dt>Account</dt><dd>${esc(state.status)}</dd><dt>Vendor</dt><dd>${esc(state.tenantId||'Not assigned')}</dd></dl>${button('Sign out','logout')}`);
+ return panel('My profile',`${!a.emailVerified?`<div class="v3-banner warning" role="status"><strong>Email verification required</strong><p>Verify ${esc(a.email)} before an administrator can assign your role. Check your inbox and spam folder after requesting a verification email.</p>
+  <div class="v3-action-row">${button('Send verification email','send-verification')}${button('I verified my email — refresh','check-verification')}</div></div>`:''}<dl class="v3-details"><dt>Name</dt><dd>${esc(userName())}</dd><dt>Email</dt><dd>${esc(a.email)}</dd><dt>Role</dt><dd><b>${esc(state.role)}</b></dd><dt>Account</dt><dd>${esc(state.status)}</dd><dt>Vendor</dt><dd>${esc(state.tenantId||'Not assigned')}</dd></dl>${button('Sign out','logout')}`);
 }
 function home(){const w=state.workspace;if(state.status==='signed-out')return `<div class="v3-hero"><p>cSupply V3</p><h1>Everything your business needs, in one place.</h1><p>Shop supplies, manage vendors and track payments with clear guided steps.</p>${button('Sign in from My Profile','open-profile')}</div>${panel('Designed for everyday work','<p>Customer ordering, vendor fulfillment, and cAdmin oversight are organized in separate, role-based workspaces.</p>')}`;
  if(state.status!=='ready')return profile();
@@ -173,16 +192,45 @@ function users(){
  const choices=isAdmin()?state.tenantChoices:{[state.tenantId]:{name:state.tenantId}};
  const vendorOptions=Object.entries(choices).map(([id,v])=>`<option value="${esc(id)}" ${id===state.tenantId?'selected':''}>${esc(v.name||id)}</option>`).join('');
  const customers=Object.entries(state.customerChoices||{}).map(([id,c])=>`<option value="${esc(id)}">${esc(c.name||id)}</option>`).join('');
- const roleFields=field('uid','Firebase user UID','text','','required')+
-  `<label>Vendor<select name="tenantId" required><option value="">Choose vendor</option>${vendorOptions}</select></label>`+
-  `<label>Role<select name="role"><option value="customer">Customer</option><option value="tenantStaff">Vendor Staff</option>${isAdmin()?'<option value="tenantAdmin">Vendor Admin</option>':''}</select></label>`+
-  `<label>Customer (for Customer role)<select name="customerId"><option value="">Choose an active customer</option>${customers}</select></label>`;
  const pending=list(isAdmin()?state.adminData?.profiles:state.workspace?.pendingProfiles).filter(p=>p.status==='pending');
- const requests=`<h3>Pending registration requests</h3><div class="v3-table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Requested vendor</th><th>Type</th><th>Assign</th></tr></thead><tbody>${pending.map(p=>`<tr><td>${esc(p.displayName)}</td><td>${esc(p.email)}</td><td>${esc(p.requestedVendor)}</td><td>${esc(p.accountIntent)}</td><td>${button('Select','select-pending-user',p.id)}</td></tr>`).join('')}</tbody></table></div>${pending.length?'':empty('No pending user profiles.')}`;
+ const selected=pending.find(x=>x.id===state.selectedPendingUid);
+ const role=state.selectedPendingRole||(selected?.accountIntent==='vendor'?(isAdmin()?'tenantAdmin':'tenantStaff'):'customer');
+ const options=(value,title)=>`<option value="${esc(value)}" ${role===value?'selected':''}>${esc(title)}</option>`;
+ const roleFields=field('uid','Firebase user UID','text',state.selectedPendingUid||'','required')+
+  `<label>Vendor<select name="tenantId" required><option value="">Choose vendor</option>${vendorOptions}</select></label>`+
+  `<label>Role<select name="role" id="v3-pending-role">${options('customer','Customer')}${options('tenantStaff','Vendor Staff')}${isAdmin()?options('tenantAdmin','Vendor Admin'):''}</select></label>`+
+  `<label>Customer (for Customer role)<select name="customerId" ${role==='customer'?'required':''}><option value="">Choose an active customer</option>${customers}</select></label>`;
+ const verification=state.adminData?.verification||{};
+ const emailStatus=p=>{
+  if(!isAdmin())return 'Verification must be confirmed before assignment';
+  const verified=verification[p.id];
+  if(verified?.emailVerified===true&&!verified.disabled)return 'Email verified';
+  if(verified?.disabled)return 'Account disabled';
+  if(verified?.missing)return 'Firebase Auth user not found';
+  if(verified?.emailVerified===false)return 'Email not verified';
+  return 'Verification status unavailable';
+ };
+ const requests=`<h3>Pending registration requests</h3><div class="v3-action-row">${button('Refresh verification status','refresh-pending-users','','class="quiet"')}</div><div class="v3-table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Verification</th><th>Requested vendor</th><th>Type</th><th>Assign</th></tr></thead><tbody>${pending.map(p=>`<tr><td>${esc(p.displayName)}</td><td>${esc(p.email)}</td><td>${esc(emailStatus(p))}</td><td>${esc(p.requestedVendor)}</td><td>${esc(p.accountIntent)}</td><td>${button('Select','select-pending-user',p.id)}</td></tr>`).join('')}</tbody></table></div>${pending.length?'':empty('No pending user profiles.')}`;
+ const verificationNotice=selected&&isAdmin()&&verification[selected.id]?.emailVerified===false?
+  `<div class="v3-banner warning" role="status"><strong>${esc(selected.email)} has not verified their email.</strong>
+   <p>Ask this user to sign in using My Profile, select Send verification email, open the verification link, then return and refresh. Assigning a role remains blocked until Firebase Auth confirms verification.</p></div>`:'';
  const formContent=state.tenantId?form('v3-role-form',roleFields,'Assign role'):
-  `<div class="v3-empty"><p>Select a vendor in the top header before assigning users. Existing customers must first be registered under that vendor.</p></div>`;
- const hint='<p class="v3-help">Customer roles require a customer record and matching customer ID. Only cAdmin can appoint Vendor Admins. Vendor Admins can appoint their own customers and staff. Bootstrap cAdmin accounts cannot be downgraded.</p>';
- return panel('Users & Roles',requests+formContent+hint,'Assign access to a specific vendor and its customers using trusted Firebase functions.');
+  '<div class="v3-empty"><p>Select a vendor in the top header before assigning users. Customers must first be registered under that vendor.</p></div>';
+ const invitationRole=state.inviteRole||'customer';
+ const inviteOptions=role=>`<option value="${role}" ${invitationRole===role?'selected':''}>${role==='tenantAdmin'?'Vendor Admin':role==='tenantStaff'?'Vendor Staff':'Customer'}</option>`;
+ const invitations=list(state.invitations).filter(x=>!state.tenantId||x.tenantId===state.tenantId)
+   .sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+ const inviteForm=state.tenantId&&(isAdmin()||state.role==='tenantAdmin')?
+   form('v3-invite-user-form',
+     field('email','Invite by email','email',state.inviteEmail||'','required autocomplete="off"')+
+     `<label>Vendor<select name="tenantId" required><option value="${esc(state.tenantId)}">${esc(state.tenantChoices[state.tenantId]?.name||state.tenantId)}</option></select></label>`+
+     `<label>Role<select name="role" id="v3-invite-role">${inviteOptions('customer')}${inviteOptions('tenantStaff')}${isAdmin()?inviteOptions('tenantAdmin'):''}</select></label>`+
+     `<label>Customer (required for Customer role)<select name="customerId" ${invitationRole==='customer'?'required':''}><option value="">Select active customer</option>${customers}</select></label>`,
+     'Save email invitation'):
+     '<p class="v3-help">Select a vendor in the top header to invite users. Vendor Admin can invite only users for their own vendor.</p>';
+ const invitationTable=`<div class="v3-table-wrap"><table><thead><tr><th>Email</th><th>Vendor</th><th>Role</th><th>Status</th><th>Action</th></tr></thead><tbody>${invitations.map(x=>`<tr><td>${esc(x.email)}</td><td>${esc(state.tenantChoices[x.tenantId]?.name||x.tenantId)}</td><td>${esc(x.role)}</td><td>${esc(x.status)}</td><td>${x.status==='pending'?button('Revoke','revoke-v3-invite',x.id):'—'}</td></tr>`).join('')}</tbody></table></div>${invitations.length?'':empty('No email invitations for this vendor.')}`;
+ const hint='<p class="v3-help">Firebase email verification is mandatory. The target must verify their own email before assignment. Customer roles require an existing active customer record. Only cAdmin can appoint Vendor Admins.</p>';
+ return panel('Users & Roles',panel('Invite users by email',inviteForm+invitationTable,'After signup or sign-in, a matching verified Firebase email automatically activates the assigned V3 role. An invitation does not send an email itself.')+requests+verificationNotice+formContent+hint,'Secure role assignment uses the authenticated Firebase account, not an email entered by the administrator.');
 }
 
 function platformSummary(){return state.adminData?.platform||{};}
@@ -247,7 +295,20 @@ appRoot.addEventListener('click',async e=>{const el=e.target.closest('[data-op],
  if(op==='back-to-admin'&&isAdmin()){state.portal='cAdmin';state.customerId=null;state.view='home';await refresh();return;}
  if(op==='profile-menu'||operation==='open-profile'){state.menu=!state.menu;draw();return;}
  if(op==='logout'||operation==='logout'){await signOut(auth);return;}
- if(op==='google'){try{await signInWithPopup(auth,new GoogleAuthProvider());}catch(err){state.error=err.message;draw();}return;}
+ if(op==='signup'){
+  const form=document.querySelector('#v3-login-form');
+  const email=form?.elements.namedItem('email')?.value;
+  const password=form?.elements.namedItem('password')?.value;
+  if(!email||!password){state.error='Enter an email and password to create an account.';draw();return;}
+  try{
+    const credential=await createUserWithEmailAndPassword(auth,email,password);
+    await sendEmailVerification(credential.user);
+    state.notice='Account created. Verify your email using the message sent to '+email+'. Then sign in to activate any matching invitation.';
+    state.error='';draw();
+  }catch(err){state.error='Unable to sign up: '+(err?.message||String(err));draw();}
+  return;
+ }
+  if(op==='google'){try{await signInWithPopup(auth,new GoogleAuthProvider());}catch(err){state.error=err.message;draw();}return;}
  if(op==='reset'){const email=document.querySelector('[name=email]')?.value;if(!email){state.error='Enter an email address first';draw();return;}try{await sendPasswordResetEmail(auth,email);state.notice='Password reset requested';}catch(e){state.error=e.message;}draw();return;}
  if(!operation)return;
  if(operation==='cart-add'||operation==='cart-sub'){const id=el.dataset.id;state.cart[id]=Math.max(0,(state.cart[id]||0)+(operation==='cart-add'?1:-1));draw();return;}
@@ -311,9 +372,51 @@ appRoot.addEventListener('click',async e=>{const el=e.target.closest('[data-op],
   document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);return;
  }
  if(operation==='activate-vendor'){if(!confirm('Activate this vendor for live orders?'))return;try{await call('manageV3Tenant',{action:'status',tenantId:el.dataset.id,status:'active'});state.notice='Vendor activated';await refresh();}catch(e){state.error=e.message;draw();}return;}
+ if(operation==='revoke-v3-invite'){
+  const invite=state.invitations[el.dataset.id];
+  if(!invite||invite.status!=='pending'||!confirm('Revoke this pending user invitation?'))return;
+  try{
+    await call('manageV3Invitation',{action:'revoke',id:el.dataset.id,tenantId:invite.tenantId});
+    await refresh();state.notice='Invitation revoked.';state.error='';draw();
+  }catch(err){state.error='Unable to revoke invitation: '+(err?.message||String(err));draw();}
+  return;
+ }
+  if(operation==='refresh-pending-users'){
+  try{await refresh();state.notice='Pending account verification status refreshed.';state.error='';draw();}
+  catch(err){state.error='Unable to refresh verification status: '+(err?.message||String(err));draw();}
+  return;
+ }
  if(operation==='select-pending-user'){
-  const input=document.querySelector('#v3-role-form [name=uid]');
-  if(input){input.value=el.dataset.id;input.focus();}else{state.notice='Select a vendor in the top header before assigning this user.';draw();}
+  const selected=list(isAdmin()?state.adminData?.profiles:state.workspace?.pendingProfiles).find(p=>p.id===el.dataset.id&&p.status==='pending');
+  if(!selected)return;
+  state.selectedPendingUid=selected.id;
+  state.selectedPendingRole=selected.accountIntent==='vendor'?(isAdmin()?'tenantAdmin':'tenantStaff'):'customer';
+  state.notice='Selected '+selected.email+'. Firebase email verification is required before role assignment.';
+  state.error='';draw();
+  const input=document.querySelector('#v3-role-form [name=uid]');if(input)input.focus();
+  return;
+ }
+ if(operation==='send-verification'){
+  if(!auth.currentUser)return;
+  try{
+    await reload(auth.currentUser);
+    if(auth.currentUser.emailVerified){state.notice='Your email is verified. Refresh your role status.';draw();return;}
+    await sendEmailVerification(auth.currentUser);
+    state.notice='Verification email sent to '+auth.currentUser.email+'. Open the link in your inbox and return to refresh your status.';
+    state.error='';
+  }catch(err){state.error='Unable to send verification email: '+(err?.message||String(err));}
+  draw();return;
+ }
+ if(operation==='check-verification'){
+  if(!auth.currentUser)return;
+  try{
+    await reload(auth.currentUser);
+    await auth.currentUser.getIdToken(true);
+    if(auth.currentUser.emailVerified){
+      state.notice='Email verified. The cAdmin or Vendor Admin can now assign your V3 role.';
+      await observe(auth.currentUser);
+    }else{state.error='Email is still unverified. Open the verification link sent to your inbox.';draw();}
+  }catch(err){state.error='Unable to refresh email verification: '+(err?.message||String(err));draw();}
   return;
  }
  if(operation==='choose-vendor'){if(!isAdmin()||!Object.hasOwn(state.tenantChoices,el.dataset.id))return;
@@ -333,6 +436,13 @@ appRoot.addEventListener('click',async e=>{const el=e.target.closest('[data-op],
  if(map[operation]){if(!confirm(`Confirm ${operation.replace(/([A-Z])/g,' $1')}?`))return;await execute(operation,map[operation]);}
 });
 appRoot.addEventListener('change',async e=>{
+ if(e.target.id==='v3-invite-role'){
+   state.inviteEmail=e.target.closest('form')?.elements.namedItem('email')?.value||'';
+   state.inviteRole=e.target.value;draw();return;
+ }
+  if(e.target.id==='v3-pending-role'){
+   state.selectedPendingRole=e.target.value;state.error='';draw();return;
+ }
  if(e.target.id==='v3-top-portal'){
   const next=e.target.value;
   if(state.status!=='ready'||!portalOptions().includes(next))return;
@@ -367,11 +477,28 @@ appRoot.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,
   if(!confirm('Save this order amendment? Quantities and prices will be revalidated.'))return;
   await execute('updateOrder',{orderId:d.orderId,lines,reason:d.reason});state.editingOrder=null;return;
  }
- if(f.id==='v3-role-form'){try{
+ if(f.id==='v3-invite-user-form'){
+  try{
+    if(!['cAdmin','tenantAdmin'].includes(state.role))throw Error('Only cAdmin or Vendor Admin may invite users.');
+    if(!state.tenantId||d.tenantId!==state.tenantId)throw Error('Select the vendor first.');
+    if(d.role==='customer'&&!d.customerId)throw Error('Select an active customer for a Customer invitation.');
+    const res=await call('manageV3Invitation',{action:'create',email:d.email,tenantId:d.tenantId,role:d.role,customerId:d.role==='customer'?d.customerId:null});
+    state.inviteEmail='';await refresh();state.notice='Invitation saved for '+res.email+'. Ask the user to sign up or sign in and verify this email; their role will activate automatically.';
+    state.error='';draw();
+  }catch(err){state.error='Unable to invite user: '+(err?.message||String(err));draw();}
+  return;
+ }
+  if(f.id==='v3-role-form'){try{
+  state.selectedPendingUid=d.uid;
+  state.selectedPendingRole=d.role;
+  if(isAdmin()&&state.adminData?.verification?.[d.uid]?.emailVerified===false)
+    throw Error('The selected user must verify their Firebase email first. Ask them to sign in using My Profile and send a verification email.');
+
   if(!state.tenantId||d.tenantId!==state.tenantId)throw Error('Select the same vendor in the top header before assigning roles.');
   if(d.role==='customer'&&!d.customerId)throw Error('Select an existing customer from this vendor.');
   await call('assignV3UserRole',{uid:d.uid,tenantId:d.tenantId,role:d.role,customerId:d.role==='customer'?d.customerId:null});
   await refresh();
+  state.selectedPendingUid=null;state.selectedPendingRole=null;
   state.notice='User assigned securely to '+d.tenantId+' as '+d.role+'.';
   state.error='';draw();
  }catch(err){state.error='Unable to assign role: '+(err?.message||String(err));draw();}return;}

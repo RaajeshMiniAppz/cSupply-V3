@@ -4,3 +4,5 @@ export {assignV3UserRole} from './assignV3UserRole.mjs';
 export {manageV3Tenant} from './manageV3Tenant.mjs';
 export {ensureV3BootstrapCAdmin} from './ensureV3BootstrapCAdmin.mjs';
 export {manageV3DemoData} from './manageV3DemoData.mjs';
+
+export {manageV3Invitation,acceptV3Invitation} from './v3Invitations.mjs';
