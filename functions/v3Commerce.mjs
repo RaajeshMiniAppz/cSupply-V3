@@ -216,7 +216,12 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
  if(action==='saveCustomer'){
   allow(ctx,'settings');
   const id=safeId(d.id||randomUUID().replaceAll('-',''));
-  let fields;try{fields=normalizeV3Customer(d)}catch(e){fail('invalid-argument',e.message)}
+  let fields;
+  try{
+    const prior=(await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/customers/${id}`).get()).val();
+    fields=normalizeV3Customer(d,{allowBlankName:Boolean(prior)});
+    if(!fields.name&&prior?.name)fields.name=prior.name;
+  }catch(e){fail('invalid-argument',e.message)}
   // RTDB transactions may initially see null regardless of a preceding read.
   // Using the customer child allows that initial state to be treated as a create
   // candidate; Firebase safely retries against the actual server value on conflict.

@@ -37,6 +37,15 @@ assert.equal(snap.customers['QA-CUSTOMER'].createdAt,createdAt);
 assert.equal(snap.customers['QA-CUSTOMER'].name,'QA Customer Renamed');
 assert.equal(snap.customers['QA-CUSTOMER'].address1,'1 QA Lane');
 assert.equal(Object.values(snap.activity||{}).filter(e=>e.operation==='editCustomer').length,1);
+const blankNameEdit=await call(admin,'V-QA',{id:'QA-CUSTOMER',name:'',status:'active',
+ phone:'+91 98888 77777',address1:'',city:'Bengaluru',email:''});
+assert.equal(blankNameEdit.ok,true,'Editing with blank name should save');
+snap=(await db.ref(root+'/tenants/V-QA').get()).val();
+assert.equal(snap.customers['QA-CUSTOMER'].name,'QA Customer Renamed','Blank edit name must preserve existing name');
+assert.equal(snap.customers['QA-CUSTOMER'].phone,'+91 98888 77777');
+assert.equal(snap.customers['QA-CUSTOMER'].email,'','Optional field may be cleared');
+assert.equal(snap.customers['QA-CUSTOMER'].city,'Bengaluru');
+assert.equal(snap.customers['QA-CUSTOMER'].address1,'','Optional address may be cleared');
 await assert.rejects(call(admin,'V-QA',{id:'BAD',name:'QA',website:'http://insecure.example',status:'active'}),/HTTPS/);
 await db.ref(root+'/tenants/V-QA/customers/QA-CUSTOMER/status').set('frozen');
 await assert.rejects(call(admin,'V-QA',{id:'QA-CUSTOMER',name:'Modified despite freeze'}),/frozen|archived/);
