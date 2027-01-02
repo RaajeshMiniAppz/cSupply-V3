@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
       - name: Install emulator and function packages in temporary runner
         run: |
           npm --prefix functions install --no-audit --no-fund
