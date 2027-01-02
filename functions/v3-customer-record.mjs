@@ -7,7 +7,7 @@ const optional=(value,max,label)=>{
 export function normalizeV3Customer(payload){
  if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new Error('Invalid customer details');
  const name=optional(payload.name,160,'Customer name');
- if(name.length<2)throw new Error('Customer name must have at least two characters');
+ if(!name)throw new Error('Customer name is required');
  const email=optional(payload.email,160,'Customer email').toLowerCase();
  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error('Enter a valid customer email');
  const phone=optional(payload.phone,30,'Contact phone');
