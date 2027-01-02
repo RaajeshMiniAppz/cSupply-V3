@@ -1,0 +1,49 @@
+name: cSupply V3 - Verified cPanel ZIP (No Hosting Credentials)
+on:
+  workflow_dispatch:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+jobs:
+  bundle:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' && github.event.issue.number == 2 &&
+       github.event.comment.user.login == github.repository_owner &&
+       github.event.comment.body == '/build-v3-cpanel-zip')
+    environment: csupply-v3
+    runs-on: ubuntu-latest
+    env:
+      VITE_V3_APPCHECK_SITE_KEY: ${{ vars.VITE_V3_APPCHECK_SITE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify V3-only source and App Check configuration
+        run: |
+          set -euo pipefail
+          test -n "$VITE_V3_APPCHECK_SITE_KEY"
+          node --check src/v3-support.js
+          node --check functions/manageV3Support.mjs
+          npm install --no-audit --no-fund
+          npm test
+          npm run build
+          node scripts/verify-appcheck-build.mjs
+          test -s dist/index.html
+      - name: Package verified V3 frontend for cPanel without any host credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          zip -qr "$RUNNER_TEMP/cSupply-V3-Support-Frontend.zip" .
+          unzip -t "$RUNNER_TEMP/cSupply-V3-Support-Frontend.zip" | tail -n 1
+          unzip -Z1 "$RUNNER_TEMP/cSupply-V3-Support-Frontend.zip" | grep -q 'index.html'
+          sha256sum "$RUNNER_TEMP/cSupply-V3-Support-Frontend.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: csupply-v3-support-cpanel-zip
+          path: ${{ runner.temp }}/cSupply-V3-Support-Frontend.zip
+          if-no-files-found: error
+          retention-days: 30
