@@ -42,7 +42,7 @@ test('Customer UI retains a stable ID on retries and reports exact failures',()=
  assert.match(ui,/if\(!payload\.id\)payload\.id=uid\(\)/);
  assert.match(ui,/state\.customerDraft=\{\.\.\.payload\}/);
  assert.match(ui,/customerSaving/);
- assert.match(ui,/Unable to save customer:/);
+ assert.match(ui,/Customer save failed:/);
  assert.match(ui,/if\(operation==='edit-customer'\)/);
  assert.match(ui,/if\(operation==='new-customer'/);
 });
