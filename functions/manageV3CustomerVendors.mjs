@@ -30,20 +30,21 @@ export const manageV3CustomerVendors=onCall({region:'asia-southeast1',enforceApp
  if(!['create','update','assign'].includes(action))fail('invalid-argument','Unsupported customer directory action');
  const id=d.customerId||(action==='create'?randomUUID().replaceAll('-',''):null);
  if(typeof id!=='string'||!ID.test(id))fail('invalid-argument','Invalid customer identifier');
- let vendors;try{vendors=normalizeV3VendorIds(d.vendorIds)}catch(e){fail('invalid-argument',e.message)}
+ let vendors;try{vendors=normalizeV3VendorIds(d.vendorIds||[],{allowEmpty:action!=='assign'})}catch(e){fail('invalid-argument',e.message)}
  const details=action==='assign'?null:(()=>{try{return normalizeV3Customer(d.details)}catch(e){fail('invalid-argument',e.message)}})();
  const eventKey=db.ref(ROOT+'/roleAudit').push().key;
  // Admin SDK transactions may first invoke their handler with null before a
  // local RTDB cache is populated. Seed only from an explicitly read V3 snapshot;
  // RTDB server revision validation retries against the latest committed state.
  let initial;try{initial=(await db.ref(ROOT).get()).val()}catch(e){reportError('read-namespace',e);fail('unavailable','Customer service cannot read V3 data; error reference '+traceId)}
- if(!initial?.tenants)fail('failed-precondition','V3 tenant namespace is unavailable');
+ if(!initial?.tenants&&vendors.length)fail('failed-precondition','V3 tenant namespace is unavailable');
  let failure=null,idempotent=false;
  let tx;try{tx=await db.ref(ROOT).transaction(current=>{
   idempotent=false;
   failure=null;
-  const data=current??structuredClone(initial);
-  if(!data?.tenants){failure='V3 namespace is unavailable';return;}
+  const data=current??structuredClone(initial||{});
+  // A global customer can exist before the first vendor is registered.
+  if(!data.tenants&&vendors.length){failure='V3 vendor namespace is unavailable';return;}
   const directory=data.customerDirectory||{},prior=directory[id];
   if(action==='create'&&prior){
     const fieldsMatch=details&&Object.entries(common(details)).every(([field,value])=>(prior[field]||'')===value)
