@@ -36,7 +36,7 @@ test('cAdmin vendor-context operations are available from cAdmin portal and requ
  assert.match(ui,/const canEditVendor=/);
  assert.match(ui,/const manager=\(\)=>canEditVendor\(\)/);
  assert.match(ui,/canEditVendor\(\)\?form\('v3-product-form'/);
- assert.match(ui,/canEditVendor\(\)\?form\('v3-supplier-form'/);
+ assert.match(ui,/canManage\?form\('v3-supplier-form',supplierForm/);
  assert.match(ui,/manager\(\)\?form\('v3-customer-form'/);
  assert.match(ui,/manager\(\)\?form\('v3-pricing-form'/);
 });
