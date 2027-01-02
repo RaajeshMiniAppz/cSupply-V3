@@ -20,7 +20,20 @@ async function context(auth,tenantId){
  if(!auth)fail('unauthenticated','Sign in required');if(!isId(tenantId))fail('invalid-argument','Invalid vendor ID');
  const db=getDatabase(),admin=cAdmin(auth);
  const membership=admin?null:(await db.ref(`${ROOT}/memberships/${auth.uid}`).get()).val();
- if(!admin&&(!membership||membership.active!==true||membership.tenantId!==tenantId||!['customer','tenantStaff','tenantAdmin'].includes(membership.role)))fail('permission-denied','Not authorized for this vendor');
+ if(!admin){
+   if(!membership||membership.active!==true||!['customer','tenantStaff','tenantAdmin'].includes(membership.role))
+     fail('permission-denied','Not authorized for this vendor');
+   if(membership.tenantId!==tenantId){
+     if(membership.role!=='customer'||!membership.customerId)
+       fail('permission-denied','Cross-vendor access denied');
+     const directory=(await db.ref(ROOT+'/customerDirectory/'+membership.customerId).get()).val();
+     if(!directory?.vendorIds?.[membership.tenantId]||!directory.vendorIds[tenantId])
+       fail('permission-denied','Customer is not assigned to this vendor');
+     const linked=(await db.ref(ROOT+'/tenants/'+tenantId+'/customers/'+membership.customerId).get()).val();
+     if(!linked||linked.globalCustomerId!==membership.customerId)
+       fail('permission-denied','Customer vendor assignment is invalid');
+   }
+ }
  const vendor=(await db.ref(`${ROOT}/tenants/${tenantId}`).get()).val();
  if(!vendor)fail('failed-precondition','Vendor not found');
  return {db,admin,role:admin?'cAdmin':membership.role,customerId:membership?.customerId||null,uid:auth.uid,tenantId,vendor};
@@ -72,6 +85,23 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
       order,updatedAt:now,updatedBy:request.auth.uid
    });
    return {ok:true,order,updatedAt:now};
+ }
+ if(action==='listMyCustomerVendors'){
+   if(!request.auth)fail('unauthenticated','Sign in required');
+   const db=getDatabase(),membership=(await db.ref(ROOT+'/memberships/'+request.auth.uid).get()).val();
+   if(!membership?.active||membership.role!=='customer'||!membership.customerId||!membership.tenantId)
+     fail('permission-denied','Assigned Customer role required');
+   const global=(await db.ref(ROOT+'/customerDirectory/'+membership.customerId).get()).val();
+   const linked=global?.vendorIds?.[membership.tenantId]?
+     Object.keys(global.vendorIds):[membership.tenantId];
+   const vendors={};
+   for(const id of linked.slice(0,30)){
+     const tenant=(await db.ref(ROOT+'/tenants/'+id).get()).val();
+     if(!tenant?.customers?.[membership.customerId])continue;
+     if(id!==membership.tenantId&&tenant.customers[membership.customerId].globalCustomerId!==membership.customerId)continue;
+     vendors[id]={name:tenant.name||id,status:tenant.status||'pending'};
+   }
+   return {vendors,customerId:membership.customerId,primaryVendorId:membership.tenantId};
  }
  if(action==='getAdminWorkspace'){
    if(!request.auth||!cAdmin(request.auth))fail('permission-denied','cAdmin required');

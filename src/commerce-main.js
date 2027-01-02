@@ -14,7 +14,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const list=x=>Object.entries(x||{}).map(([id,v])=>({id,...v}));
 const uid=()=>crypto.randomUUID().replaceAll('-','');
-const state={user:null,role:'guest',status:'signed-out',profile:null,tenantId:null,customerId:null,tenantChoices:{},adminData:null,workspace:null,customerChoices:{},view:'home',menu:false,loading:false,notice:'',error:'',cart:{},edit:null,editingOrder:null,previewRole:'customer',portal:'customer',vendorDetailId:null,vendorDetails:{},vendorFiles:{},vendorPreview:null,selectedPendingUid:null,selectedPendingRole:null,invitations:{},inviteRole:'customer',inviteEmail:'',cAdminMenuOrder:null,cAdminMenuLoaded:false,cAdminRearranging:false,managedUsers:[],editingUserId:null,vendorEditId:null,customerDraft:null,customerSaving:false};
+const state={user:null,role:'guest',status:'signed-out',profile:null,tenantId:null,customerId:null,tenantChoices:{},adminData:null,workspace:null,customerChoices:{},view:'home',menu:false,loading:false,notice:'',error:'',cart:{},edit:null,editingOrder:null,previewRole:'customer',portal:'customer',vendorDetailId:null,vendorDetails:{},vendorFiles:{},vendorPreview:null,selectedPendingUid:null,selectedPendingRole:null,invitations:{},inviteRole:'customer',inviteEmail:'',cAdminMenuOrder:null,cAdminMenuLoaded:false,cAdminRearranging:false,managedUsers:[],editingUserId:null,vendorEditId:null,customerDraft:null,customerSaving:false,customerTab:'new',customerDirectory:{},customerVendorSelection:[],selectedGlobalCustomerId:null};
 const actions=Object.freeze({customer:[['home','Home'],['shop','Shop'],['orders','My Orders'],['documents','My Bills'],['profile','Account']],vendor:[['home','Overview'],['orders','Orders'],['catalog','Products'],['suppliers','Suppliers'],['customers','Customers'],['users','Users & Roles'],['pricing','Special Prices'],['documents','PI & Invoices'],['payments','Payments'],['reports','Reports'],['settings','Settings']],cAdmin:[['home','Overview'],['vendors','Vendors'],['users','Users & Roles'],['approvals','Approvals'],['audit','Audit'],['orders','Orders'],['catalog','Products'],['suppliers','Suppliers'],['customers','Customers'],['pricing','Special Prices'],['documents','PI & Invoices'],['payments','Payments'],['reports','Reports'],['settings','Data & Settings'],['profile','My Profile']]});
 const isAdmin=()=>state.role==='cAdmin';
 const vendorIdentity=()=>state.role==='tenantAdmin'||state.role==='tenantStaff';
@@ -49,7 +49,19 @@ async function refresh(){
      }
      state.cAdminMenuLoaded=true;
    }
-   state.tenantChoices=r.vendors||{};if(state.tenantId&&!state.tenantChoices[state.tenantId]){state.tenantId=null;state.customerId=null;} /* Never silently choose another vendor for a cAdmin. */ }
+   state.tenantChoices=r.vendors||{};
+   const dir=await call('manageV3CustomerVendors',{action:'list'});
+   if(generation!==dataGeneration)return;
+   state.customerDirectory=dir.customers||{};
+   if(state.tenantId&&!state.tenantChoices[state.tenantId]){state.tenantId=null;state.customerId=null;} /* Never silently choose another vendor for a cAdmin. */ }
+  if(state.role==='customer'){
+    const options=await call('v3Commerce',{action:'listMyCustomerVendors'});
+    if(generation!==dataGeneration)return;
+    state.tenantChoices=options.vendors||{};
+    if(!state.tenantChoices[state.tenantId]){
+      state.tenantId=state.tenantChoices[options.primaryVendorId]?options.primaryVendorId:Object.keys(state.tenantChoices)[0]||null;
+    }
+  }
   if(state.role==='cAdmin'||state.role==='tenantAdmin'){
     const invited=await call('manageV3Invitation',{action:'list',tenantId:state.tenantId||null});
     if(generation!==dataGeneration)return;
@@ -66,7 +78,7 @@ async function refresh(){
   state.error='';
  }catch(e){if(generation===dataGeneration){state.error=e.message;state.workspace=null;}}finally{if(generation===dataGeneration){state.loading=false;draw();}}
 }
-async function observe(user){const generation=++authGeneration;dataGeneration++;const stillCurrent=()=>generation===authGeneration && auth.currentUser?.uid===user?.uid;state.user=user;state.customerDraft=null;state.customerSaving=false;state.profile=null;state.workspace=null;state.adminData=null;state.customerChoices={};state.invitations={};state.managedUsers=[];state.editingUserId=null;state.vendorEditId=null;state.cAdminMenuOrder=null;state.cAdminMenuLoaded=false;state.cAdminRearranging=false;state.inviteRole='customer';state.inviteEmail='';state.selectedPendingUid=null;state.selectedPendingRole=null;state.vendorDetailId=null;state.vendorDetails={};state.vendorFiles={};state.vendorPreview=null;state.role='guest';state.portal='customer';state.tenantId=null;state.customerId=null;state.error='';state.notice='';
+async function observe(user){const generation=++authGeneration;dataGeneration++;const stillCurrent=()=>generation===authGeneration && auth.currentUser?.uid===user?.uid;state.user=user;state.customerDraft=null;state.customerSaving=false;state.customerTab='new';state.customerDirectory={};state.customerVendorSelection=[];state.selectedGlobalCustomerId=null;state.profile=null;state.workspace=null;state.adminData=null;state.customerChoices={};state.invitations={};state.managedUsers=[];state.editingUserId=null;state.vendorEditId=null;state.cAdminMenuOrder=null;state.cAdminMenuLoaded=false;state.cAdminRearranging=false;state.inviteRole='customer';state.inviteEmail='';state.selectedPendingUid=null;state.selectedPendingRole=null;state.vendorDetailId=null;state.vendorDetails={};state.vendorFiles={};state.vendorPreview=null;state.role='guest';state.portal='customer';state.tenantId=null;state.customerId=null;state.error='';state.notice='';
  if(!user){state.status='signed-out';draw();return;}
  state.status='loading';draw();
  try{
@@ -142,7 +154,10 @@ function topContext(){
  if(state.status!=='ready'||!elevated())return '<div class="v3-top-context">Guided commerce workspace</div>';
  const portal='<label>Portal<select id="v3-top-portal" aria-label="Select portal">'+portalOptions().map(p=>'<option value="'+p+'" '+(state.portal===p?'selected':'')+'>'+(p==='cAdmin'?'cAdmin':p==='vendor'?'Vendor':'Customer')+'</option>').join('')+'</select></label>';
  const vendors=isAdmin()?Object.entries(state.tenantChoices||{}).map(([id,v])=>'<option value="'+esc(id)+'" '+(id===state.tenantId?'selected':'')+'>'+esc(v.name||id)+'</option>').join(''):'';
- const vendor=isAdmin()?'<label>Vendor<select id="v3-top-vendor" aria-label="Select vendor"><option value="">Choose vendor</option>'+vendors+'</select></label>':'<label>Vendor<select aria-label="Assigned vendor" disabled><option>'+esc(state.tenantId||'Assigned vendor')+'</option></select></label>';
+ const vendor=isAdmin()?'<label>Vendor<select id="v3-top-vendor" aria-label="Select vendor"><option value="">Choose vendor</option>'+vendors+'</select></label>':
+ state.role==='customer'?'<label>Vendor<select id="v3-customer-vendor" aria-label="Select your vendor">'+
+ Object.entries(state.tenantChoices||{}).map(([id,v])=>'<option value="'+esc(id)+'" '+(id===state.tenantId?'selected':'')+'>'+esc(v.name||id)+'</option>').join('')+
+ '</select></label>':'<label>Vendor<select aria-label="Assigned vendor" disabled><option>'+esc(state.tenantId||'Assigned vendor')+'</option></select></label>';
  const customers=Object.entries(state.customerChoices||{}).map(([id,c])=>'<option value="'+esc(id)+'" '+(id===state.customerId?'selected':'')+'>'+esc(c.name||id)+'</option>').join('');
  const customer='<label>Customer<select id="v3-top-customer" aria-label="Select customer" '+(!state.tenantId?'disabled':'')+'><option value="">Choose customer</option>'+customers+'</select></label>';
  return '<div class="v3-top-selectors" aria-label="Portal vendor and customer context">'+portal+vendor+customer+'</div>';
@@ -154,7 +169,7 @@ ${nav.map(([id,label],index)=>state.cAdminRearranging&&isAdminPortal()?
  <button class="v3-nav-item ${state.view===id?'selected':''}" data-route="${id}">${esc(label)}</button>
  <button type="button" class="v3-reorder-btn" data-operation="menu-up" data-id="${id}" ${index===0?'disabled':''} aria-label="Move ${esc(label)} up">↑</button>
  <button type="button" class="v3-reorder-btn" data-operation="menu-down" data-id="${id}" ${index===nav.length-1?'disabled':''} aria-label="Move ${esc(label)} down">↓</button></div>`:
- `<button class="v3-nav-item ${state.view===id?'selected':''}" data-route="${id}">${esc(label)}</button>`).join('')}<div class="v3-side-footer"><span class="v3-dot"></span> V3.19 · Existing Firebase<br><small>${isCustomerPreview()?'Assisted actions identify who completed them':'Tenant-protected operations'}</small></div></aside><nav class="v3-mobile-nav">${nav.map(([id,label])=>`<button class="${state.view===id?'selected':''}" data-route="${id}">${esc(label)}</button>`).join('')}</nav>`;}
+ `<button class="v3-nav-item ${state.view===id?'selected':''}" data-route="${id}">${esc(label)}</button>`).join('')}<div class="v3-side-footer"><span class="v3-dot"></span> V3.20 · Existing Firebase<br><small>${isCustomerPreview()?'Assisted actions identify who completed them':'Tenant-protected operations'}</small></div></aside><nav class="v3-mobile-nav">${nav.map(([id,label])=>`<button class="${state.view===id?'selected':''}" data-route="${id}">${esc(label)}</button>`).join('')}</nav>`;}
 
 function profileMenu(){return `<div class="v3-profile-menu"><b>${esc(userName())}</b><span>${esc(state.user?.email||'Not signed in')}</span><span>Role: ${esc(state.role)}</span>${state.user?`<button data-route="profile">Account details</button><button data-op="logout">Sign out</button>`:loginForm()}</div>`;}
 function loginForm(){return `<form id="v3-login-form" class="v3-form"><label>Email<input type="email" name="email" required autocomplete="username"></label><label>Password<input type="password" name="password" required autocomplete="current-password"></label><button type="submit" class="v3-button">Sign in</button><button type="button" class="v3-button quiet" data-op="signup">Create account</button><button class="v3-button quiet" data-op="google" type="button">Continue with Google</button><button class="v3-link" data-op="reset" type="button">Forgot password?</button></form>`;}
@@ -200,36 +215,63 @@ function suppliers(){
 }
 function catalog(){const products=list(state.workspace?.catalog);return panel('Product catalog',`${canEditVendor()?form('v3-product-form',field('id','Product ID (blank = new)')+field('name','Product name','text','','required')+field('category','Category','text','General')+field('mrp','MRP (₹)','number','','step="0.01" min="0" required')+field('salePrice','Special sale price (₹)','number','','step="0.01" min="0"')+field('taxPercent','Tax %','number','0','step="0.01" min="0" max="100"')+field('stock','Stock','number','0','min="0" step="1"')+`<label>Supplier<select name="supplierId"><option value="">Not specified</option>${list(state.workspace?.suppliers).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>`+`<label>Available<select name="active"><option value="true">Yes</option><option value="false">No</option></select></label>`,'Save product'):''}<div class="v3-product-grid">${products.map(p=>`<div class="v3-product-card"><small>${esc(p.category||'Product')}</small><h3>${esc(p.name)}</h3><div class="v3-prices"><s>${money(p.mrp)}</s><b>${money(p.unitPrice??p.salePrice)}</b></div>${p.customerDiscountPercent?`<small class="v3-discount">Your additional discount: ${esc(p.customerDiscountPercent)}%</small>`:''}${canEditVendor()?button('Edit','edit-product',p.id):isCustomerPreview()?button('Add to cart','cart-add',p.id):button('Add to cart','cart-add',p.id)}</div>`).join('')||empty('No products available yet.')}</div>`,'Product sale prices are visible to assigned customers. Customer agreements can add a further discount.');}
 function customers(){
- const records=list(state.workspace?.customers),canManage=manager(),draft=state.customerDraft||{};
+ const isPlatform=isAdmin(),tab=state.customerTab||'new';
+ const records=list(state.workspace?.customers);
+ const directory=list(state.customerDirectory||{}).sort((a,b)=>a.name.localeCompare(b.name));
+ const editing=tab==='edit',draft=state.customerDraft||{};
  const cf=(key,label,type='text',extra='')=>field(key,label,type,draft[key]??'',extra);
- const fields=cf('id','Customer ID (blank = new)','text','','pattern="[A-Za-z0-9_-]{1,128}"')+
-  cf('name','Customer name','text','','required maxlength="160"')+
-  cf('email','Email','email','','maxlength="160"')+
-  cf('phone','Phone','tel','','maxlength="30"')+
-  cf('contactPerson','Contact person','text','','maxlength="120"')+
-  cf('address1','Address line 1','text','','maxlength="200"')+
-  cf('address2','Address line 2','text','','maxlength="200"')+
-  cf('city','City','text','','maxlength="100"')+
-  cf('state','State','text','','maxlength="100"')+
-  cf('postalCode','Postal code','text','','maxlength="20"')+
-  cf('website','Website (HTTPS)','url','','maxlength="250"')+
-  `<label>Account status<select name="status"><option value="active" ${draft.status!=='inactive'?'selected':''}>Active</option><option value="inactive" ${draft.status==='inactive'?'selected':''}>Inactive</option></select></label>`;
+ const fields=cf('id','Customer ID','text',editing?'readonly':'pattern="[A-Za-z0-9_-]{1,128}"')+
+   cf('name','Customer name','text','required maxlength="160"')+
+   cf('email','Email','email','maxlength="160"')+
+   cf('phone','Phone','tel','maxlength="30"')+
+   cf('contactPerson','Contact person','text','maxlength="120"')+
+   cf('address1','Address line 1','text','maxlength="200"')+
+   cf('address2','Address line 2','text','maxlength="200"')+
+   cf('city','City','text','maxlength="100"')+
+   cf('state','State','text','maxlength="100"')+
+   cf('postalCode','Postal code','text','maxlength="20"')+
+   cf('website','Website (HTTPS)','url','maxlength="250"')+
+   `<label>Status<select name="status"><option value="active" ${draft.status!=='inactive'?'selected':''}>Active</option>
+    <option value="inactive" ${draft.status==='inactive'?'selected':''}>Inactive</option></select></label>`;
+ const activeVendors=Object.entries(state.tenantChoices||{}).filter(([,v])=>v.status==='active');
+ const linked=editing?(state.customerDirectory[draft.id]?.vendorIds||[]):[];
+ const selected=new Set([...linked,...(state.customerVendorSelection||[]),...(!editing&&isPlatform&&state.tenantId?[state.tenantId]:[])]);
+ const multiVendor=isPlatform?`<div class="v3-customer-vendors">
+   <h3>Assign customer to vendors</h3><p class="v3-help">Select one or more vendors. Each vendor keeps its own catalog, prices, orders, invoices and collections. Existing links are preserved.</p>
+   <div class="v3-customer-vendor-grid">${activeVendors.map(([id,v])=>`<label><input type="checkbox" name="vendorIds" value="${esc(id)}" ${selected.has(id)?'checked':''} ${linked.includes(id)?'disabled':''}>
+   <span>${esc(v.name||id)}</span>${linked.includes(id)?'<small>Already assigned</small>':''}</label>`).join('')}</div>
+   ${activeVendors.length?'':'<p>No active vendors available. Activate a vendor first.</p>'}
+  </div>`:'';
+ const choose=editing?`<label>Choose customer to edit<select id="v3-global-customer-select">
+   <option value="">Select customer</option>
+   ${(isPlatform?directory:records).map(c=>`<option value="${esc(c.id)}" ${draft.id===c.id?'selected':''}>${esc(c.name)} — ${esc(c.id)}</option>`).join('')}</select></label>`:'';
+ const tabs=`<div class="v3-customer-tabs" role="group" aria-label="Customer editor tabs">
+  <button type="button" class="v3-customer-tab ${!editing?'selected':''}" data-operation="customer-tab-new" aria-pressed="${!editing}">New Customer</button>
+  <button type="button" class="v3-customer-tab ${editing?'selected':''}" data-operation="customer-tab-edit" aria-pressed="${editing}">Edit Customer</button></div>`;
+ const formArea=manager()||isPlatform()?tabs+choose+
+   (editing&&!draft.id?'<p class="v3-help">Select a customer or click Edit below to load existing details.</p>':
+    form('v3-customer-form',fields+multiVendor,state.customerSaving?'Saving…':editing?'Save customer changes':'Create customer')):'';
  const rows=records.map(c=>{
-  const frozen=['frozen','archived'].includes(c.status),active=c.status==='active',canEdit=canManage&&!frozen;
+  const frozen=['frozen','archived'].includes(c.status);
   return `<tr><td><strong>${esc(c.name)}</strong><small class="v3-record-id">${esc(c.id)}</small></td>
-    <td>${esc(c.contactPerson||'—')}<small class="v3-record-id">${esc(c.email||'')}</small></td>
-    <td>${esc(c.phone||'—')}</td><td><span class="v3-tag">${esc(c.status)}</span></td>
-    <td class="v3-manage-actions">${canEdit?button('Edit details','edit-customer',c.id,'class="quiet"'):''}
-      ${canManage&&!frozen?button('Freeze','lifecycle-customer-frozen',c.id,'class="quiet"')+button('Archive','lifecycle-customer-archived',c.id,'class="quiet"'):''}
-      ${canManage&&frozen?button('Restore','lifecycle-customer-active',c.id,'class="quiet"'):''}
-    </td></tr>`;
+   <td>${esc(c.email||'—')}</td><td>${esc(c.phone||'—')}</td><td>${esc(c.status)}</td>
+   <td class="v3-manage-actions">${(manager()||isPlatform)&&!frozen?button('Edit','edit-customer',c.id,'class="quiet"'):''}
+   ${manager()&&!frozen?button('Freeze','lifecycle-customer-frozen',c.id,'class="quiet"')+button('Archive','lifecycle-customer-archived',c.id,'class="quiet"'):''}
+   ${manager()&&frozen?button('Restore','lifecycle-customer-active',c.id,'class="quiet"'):''}</td></tr>`;
  }).join('');
- return panel('Customers',
-  `${canManage?form('v3-customer-form',fields,state.customerSaving?'Saving…':'Save customer')+button('New customer','new-customer','','class="quiet"')+'<p class="v3-help">Choose Edit details to update an existing customer. Freeze or Archive preserves all orders, PIs, invoices, prices and audit records. Restore before further changes.</p>':''}
-  <div class="v3-table-wrap"><table><thead><tr><th>Customer</th><th>Contact</th><th>Phone</th><th>Status</th><th>Manage</th></tr></thead><tbody>${rows}</tbody></table></div>
-  ${records.length?'':empty('No customers under this selected vendor.')}`,
-  'Customer records and historical finance documents remain under their original vendor.');
+ const directoryRows=isPlatform?`<h3>Global customer directory</h3><div class="v3-table-wrap"><table>
+ <thead><tr><th>Customer</th><th>Assigned vendors</th><th></th></tr></thead><tbody>
+ ${directory.map(c=>`<tr><td>${esc(c.name)}<small class="v3-record-id">${esc(c.id)}</small></td>
+  <td>${(c.vendorIds||[]).map(id=>esc(state.tenantChoices[id]?.name||id)).join(', ')}</td>
+  <td>${button('Edit / Assign','edit-global-customer',c.id,'class="quiet"')}</td></tr>`).join('')}</tbody></table></div>`:'';
+ return panel('Customers',`${formArea}
+  <h3>${state.tenantId?'Customers for selected vendor':'Vendor customer records'}</h3>
+  <div class="v3-table-wrap"><table><thead><tr><th>Customer</th><th>Email</th><th>Phone</th><th>Status</th><th>Manage</th></tr></thead><tbody>${rows}</tbody></table></div>
+  ${records.length?'':empty('No customers under this selected vendor.')}
+  ${directoryRows}`,
+  'One customer identity may be assigned to several vendors. Vendor-specific financial and pricing records remain separate.');
 }
+
 function pricing(){const rows=list(state.workspace?.customers),catalog=list(state.workspace?.catalog);return panel('Special prices',(manager()?form('v3-pricing-form',`<label>Customer<select name="customerId" required><option value="">Choose customer</option>${rows.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>`+field('defaultDiscountPercent','Customer-wide discount (%)','number','0','min="0" max="100" step="0.01"')+`<label>Product for override (optional)<select name="productId"><option value="">All products (default percentage)</option>${catalog.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>`+field('productDiscount','Selected product discount (%)','number','0','min="0" max="100" step="0.01"')+`<p class="v3-help">Example: MRP ₹100 → sale ₹95 → 15% customer discount = ₹80.75. A selected-product customer percentage overrides the customer-wide rate for that product.</p>`,'Save customer pricing'):'')+`<div class="v3-table-wrap"><table><thead><tr><th>Customer</th><th>General discount</th><th>Product-specific</th></tr></thead><tbody>${rows.map(c=>{const p=state.workspace?.pricing?.[c.id]||{};return `<tr><td>${esc(c.name)}</td><td>${esc(p.defaultDiscountPercent||0)}%</td><td>${Object.entries(p.productDiscounts||{}).map(([id,v])=>esc((state.workspace?.catalog||{})[id]?.name||id)+': '+v+'%').join(', ')}</td></tr>`;}).join('')}</tbody></table></div>`,'Manage negotiated pricing per customer.');}
 const statusText=s=>({placed:'New order',accepted:'Accepted',pi_prepared:'PI draft',pi_issued:'PI issued',pi_approved:'PI approved',invoiced:'Invoiced',draft:'Draft',issued:'Issued',approved:'Approved',paid:'Paid',partially_paid:'Partially paid'}[s]||s);
 function orders(){if(isAdminPortal()&&!state.tenantId)return platformListing('orders','All vendor orders');const w=state.workspace;const rows=list(w?.orders);return panel(canEditVendor()?'Order queue':'My orders',`<div class="v3-table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows.map(o=>`<tr><td>${esc(o.id.slice(0,9))}</td><td>${esc(o.customerId)}${o.doneBy?`<small class="v3-done-by">Done by ${esc(o.doneBy.name)} (${esc(o.doneBy.role)})</small>`:''}</td><td>${money(o.total)}</td><td><span class="v3-tag">${esc(statusText(o.status))}</span></td><td>${isVendor()&&o.status==='placed'?button('Accept','acceptOrder',o.id):isVendor()&&o.status==='accepted'?button('Generate PI','draftPI',o.id):''} ${isVendor()&&['placed','accepted'].includes(o.status)?button('Edit','edit-order',o.id)+button('Cancel','cancel-order',o.id):''}</td></tr>`).join('')}</tbody></table>${rows.length?'':empty('No orders yet.')}</div>${!isCustomerPreview()&&state.editingOrder&&w?.orders?.[state.editingOrder]?orderEditPanel(w.orders[state.editingOrder]):''}`,canEditVendor()?'Accept an order before generating its proforma invoice.':'Vendor processing and approval status is shown here.');}
@@ -433,12 +475,12 @@ function restrictedPage(route){
 }
 function appPage(){const route=state.view;
  if(state.status!=='ready'&&!['home','profile'].includes(route))return restrictedPage(route);
- if(isAdminPortal()&&!state.tenantId&&['catalog','suppliers','customers','pricing'].includes(route))
+ if(isAdminPortal()&&!state.tenantId&&['catalog','suppliers','pricing'].includes(route))
   return panel('Select a vendor first','<p>Choose a vendor in the top header to manage its catalog, suppliers, customers and special prices. No cross-vendor changes are made without a selection.</p>');
  if(state.status==='ready'&&isCustomerPreview()&&!state.customerId&&route!=='profile')return panel('Choose a customer','<p>Select a customer above to view their read-only Customer portal.</p>');
  if(state.status==='ready'&&isVendor()&&!state.tenantId&&route!=='profile')return panel('Choose a vendor','<p>Select a vendor above to view the Vendor portal.</p>');
  switch(route){case 'home':return home();case 'profile':return profile();case 'shop':return shop();case 'catalog':return catalog();case 'suppliers':return suppliers();case 'customers':return customers();case 'pricing':return pricing();case 'orders':return orders();case 'documents':return documents();case 'payments':return payments();case 'reports':return reports();case 'settings':return settings();case 'vendors':return vendors();case 'users':return users();case 'approvals':return approvals();case 'audit':return audit();default:return home();}}
-function draw(){const nav=navItems();if(!nav.some(([v])=>v===state.view))state.view='home';const content=appPage();appRoot.innerHTML=`<div class="v3-shell">${header()}<main class="v3-main"><div class="v3-page-title"><small>${isAdminPortal()?'cAdmin':isVendor()?'Vendor portal':'Customer portal'}</small><h1>${esc(nav.find(([k])=>k===state.view)?.[1]||'Home')}</h1><p>Quick, guided actions with secure approvals and clear status.</p></div>${state.loading?'<div class="v3-banner">Loading your V3 data…</div>':''}${state.error?`<div class="v3-banner warning" role="alert">${esc(state.error)}</div>`:''}${state.notice?`<div class="v3-banner ok" role="status">${esc(state.notice)}</div>`:''}${isCustomerPreview()?`<div class="v3-banner" role="status">${state.customerId?'Customer portal: '+esc(state.customerChoices[state.customerId]?.name||state.customerId):'Select a customer'} at ${esc(state.tenantChoices[state.tenantId]?.name||state.tenantId||'Assigned vendor')}. You remain signed in as ${esc(state.role)}; no customer impersonation.</div>`:''}${content}<footer>cSupply V3.19 · Existing Firebase · V3 namespace only · ${state.status==='ready'?'Authenticated role':'No live permissions'}</footer></main></div>`;}
+function draw(){const nav=navItems();if(!nav.some(([v])=>v===state.view))state.view='home';const content=appPage();appRoot.innerHTML=`<div class="v3-shell">${header()}<main class="v3-main"><div class="v3-page-title"><small>${isAdminPortal()?'cAdmin':isVendor()?'Vendor portal':'Customer portal'}</small><h1>${esc(nav.find(([k])=>k===state.view)?.[1]||'Home')}</h1><p>Quick, guided actions with secure approvals and clear status.</p></div>${state.loading?'<div class="v3-banner">Loading your V3 data…</div>':''}${state.error?`<div class="v3-banner warning" role="alert">${esc(state.error)}</div>`:''}${state.notice?`<div class="v3-banner ok" role="status">${esc(state.notice)}</div>`:''}${isCustomerPreview()?`<div class="v3-banner" role="status">${state.customerId?'Customer portal: '+esc(state.customerChoices[state.customerId]?.name||state.customerId):'Select a customer'} at ${esc(state.tenantChoices[state.tenantId]?.name||state.tenantId||'Assigned vendor')}. You remain signed in as ${esc(state.role)}; no customer impersonation.</div>`:''}${content}<footer>cSupply V3.20 · Existing Firebase · V3 namespace only · ${state.status==='ready'?'Authenticated role':'No live permissions'}</footer></main></div>`;}
 function go(v){state.view=v;state.menu=false;state.error='';state.notice='';draw();window.scrollTo(0,0);}
 async function execute(action,data={}){if(isCustomerPreview()&&!['placeOrder','approvePI'].includes(action))throw Error('This operation is not authorized in the Customer portal.');state.loading=true;state.error='';draw();try{const result=await commerce(action,data);state.notice=`${action.replace(/([A-Z])/g,' $1')} completed. ${result.reference||result.status||''}`;state.cart={};await refresh();}catch(err){state.error=err.message;}finally{state.loading=false;draw();}}
 function fillFrom(id,record){const form=document.getElementById(id);if(!form)return;
@@ -475,9 +517,24 @@ appRoot.addEventListener('click',async e=>{const el=e.target.closest('[data-op],
    await moveCAdminMenu(el.dataset.id,i+(operation==='menu-up'?-1:1));return;
  }
  if(operation==='cart-add'||operation==='cart-sub'){const id=el.dataset.id;state.cart[id]=Math.max(0,(state.cart[id]||0)+(operation==='cart-add'?1:-1));draw();return;}
+ if(operation==='customer-tab-new'||operation==='customer-tab-edit'){
+  state.customerTab=operation==='customer-tab-edit'?'edit':'new';
+  state.customerDraft=null;state.customerVendorSelection=[];state.selectedGlobalCustomerId=null;
+  state.customerSaving=false;state.error='';state.notice='';draw();return;
+ }
+ if(operation==='edit-global-customer'){
+  if(!isAdmin())return;
+  const customer=state.customerDirectory[el.dataset.id];if(!customer)return;
+  state.customerTab='edit';state.selectedGlobalCustomerId=customer.id;
+  state.customerDraft={...customer};
+  state.customerVendorSelection=customer.vendorIds||[];
+  state.error='';state.notice='';draw();return;
+ }
  if(operation==='edit-customer'){
-  if(!manager()||!state.workspace?.customers?.[el.dataset.id])return;
+  if(!(manager()||isAdmin())||!state.workspace?.customers?.[el.dataset.id])return;
+  state.customerTab='edit';state.selectedGlobalCustomerId=el.dataset.id;
   state.customerDraft={...state.workspace.customers[el.dataset.id]};
+  state.customerVendorSelection=[state.tenantId].filter(Boolean);
   state.error='';state.notice='';draw();
   document.querySelector('#v3-customer-form [name=name]')?.focus();return;
  }
@@ -490,7 +547,7 @@ appRoot.addEventListener('click',async e=>{const el=e.target.closest('[data-op],
  if(operation==='edit-order'){state.editingOrder=el.dataset.id;draw();return;}
  if(operation==='cancel-order'){const reason=prompt('Reason for cancellation (at least 10 characters):')||'';if(reason.trim().length<10){state.error='A cancellation reason of at least 10 characters is required';draw();return;}if(confirm('Cancel this order and release reserved stock?'))await execute('cancelOrder',{orderId:el.dataset.id,reason});return;}
  if(operation==='new-customer'||operation==='new-supplier'){
-  if(operation==='new-customer'){state.customerDraft=null;state.customerSaving=false;state.error='';state.notice='';draw();return;}
+  if(operation==='new-customer'){state.customerTab='new';state.customerDraft=null;state.selectedGlobalCustomerId=null;state.customerVendorSelection=[];state.customerSaving=false;state.error='';state.notice='';draw();return;}
   const id=operation==='new-customer'?'v3-customer-form':'v3-supplier-form';
   const form=document.getElementById(id);if(!form)return;
   form.reset();const input=form.elements.namedItem('id');if(input){input.readOnly=false;input.value='';}
@@ -650,11 +707,23 @@ appRoot.addEventListener('change',async e=>{
   if(e.target.id==='v3-pending-role'){
    state.selectedPendingRole=e.target.value;state.error='';draw();return;
  }
+ if(e.target.id==='v3-global-customer-select'){
+  const record=isAdmin()?state.customerDirectory[e.target.value]:state.workspace?.customers?.[e.target.value];
+  state.customerTab='edit';state.selectedGlobalCustomerId=record?.id||null;
+  state.customerDraft=record?{...record}:null;
+  state.customerVendorSelection=isAdmin()?(record?.vendorIds||[]):[state.tenantId].filter(Boolean);
+  state.error='';draw();return;
+ }
  if(e.target.id==='v3-top-portal'){
   const next=e.target.value;
   if(state.status!=='ready'||!portalOptions().includes(next))return;
   state.portal=next;state.customerDraft=null;state.view='home';state.menu=false;state.cart={};state.editingOrder=null;
   if(next!=='customer')state.customerId=null;
+  await refresh();return;
+ }
+ if(e.target.id==='v3-customer-vendor'){
+  if(state.role!=='customer'||!Object.hasOwn(state.tenantChoices,e.target.value))return;
+  state.tenantId=e.target.value;state.cart={};state.editingOrder=null;state.view='home';
   await refresh();return;
  }
  if(e.target.id==='v3-vendor-select'||e.target.id==='v3-top-vendor'){
@@ -789,36 +858,64 @@ appRoot.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,
  }catch(err){state.error='Unable to create vendor: '+(err?.message||String(err));draw();}return;}
  if(f.id==='v3-customer-form'){
   if(state.customerSaving)return;
+  const editing=state.customerTab==='edit';
   const payload={...d,name:String(d.name||'').trim(),email:String(d.email||'').trim(),
     website:String(d.website||'').trim(),phone:String(d.phone||'').trim()};
-  state.customerDraft=payload;
+  const selected=Array.from(f.querySelectorAll('[name="vendorIds"]:checked'),input=>input.value);
+  const existingLinks=isAdmin()&&editing?(state.customerDirectory[payload.id]?.vendorIds||[]):[];
+  const vendorIds=[...new Set([...existingLinks,...selected])];
+  state.customerDraft=payload;state.customerVendorSelection=vendorIds;
   state.error='';state.notice='';
-  if(!manager()||!state.tenantId){
-    state.error='Select a vendor in cAdmin before saving this customer.';draw();return;
+  if(!payload.name||payload.name.length<2||payload.name.length>160){
+    state.error='Enter a customer name between 2 and 160 characters.';draw();return;
   }
-  if(!payload.name||payload.name.length>160){state.error='Enter a customer name of up to 160 characters.';draw();return;}
   if(payload.id&&!/^[A-Za-z0-9_-]{1,128}$/.test(payload.id)){
-    state.error='Customer ID may contain only letters, numbers, hyphens and underscores.';draw();return;
+    state.error='Customer ID may contain only letters, numbers, hyphens or underscores.';draw();return;
   }
   if(payload.website&&!payload.website.startsWith('https://')){
-    state.error='Customer website must begin with https://';draw();return;
+    state.error='Website must use HTTPS.';draw();return;
+  }
+  if(editing&&!payload.id){state.error='Select an existing customer in Edit Customer.';draw();return;}
+  if(isAdmin()&&(!vendorIds.length||vendorIds.length>30)){
+    state.error='Choose one or more active vendors (maximum 30).';draw();return;
+  }
+  if(!isAdmin()&&(!manager()||!state.tenantId)){
+    state.error='Select your assigned vendor before saving.';draw();return;
   }
   if(!payload.id)payload.id=uid();
-  state.customerDraft={...payload}; // stable retry ID after a network timeout
-  const tenantAtStart=state.tenantId;
+  state.customerDraft={...payload};
+  const startTenant=state.tenantId;
   state.customerSaving=true;
   try{
-    const saved=await commerce('saveCustomer',payload,tenantAtStart);
-    if(!saved?.ok||!saved.id)throw Error('Firebase did not confirm the customer record was saved.');
+    let result;
+    if(isAdmin()){
+      const globalExists=!!state.customerDirectory[payload.id];
+      if(editing&&!globalExists){
+        if(!startTenant||!state.workspace?.customers?.[payload.id])
+          throw Error('Choose the vendor containing this existing customer, or select a global customer from the directory.');
+        const saved=await commerce('saveCustomer',payload,startTenant);
+        if(!saved?.ok)throw Error('Vendor customer details were not saved.');
+        result=await call('manageV3CustomerVendors',{action:'assign',customerId:payload.id,
+          vendorIds,sourceTenantId:startTenant});
+      }else{
+        result=await call('manageV3CustomerVendors',{action:editing?'update':'create',
+          customerId:payload.id,vendorIds,details:payload});
+      }
+    }else{
+      result=await commerce('saveCustomer',payload,startTenant);
+    }
+    if(!result?.ok)throw Error('Firebase did not confirm that the customer was saved.');
     await refresh();
-    state.customerDraft=null;state.error='';
-    state.notice='Customer '+(payload.id?'updated':'created')+' successfully (ID '+saved.id+').';
-    if(state.tenantId!==tenantAtStart)state.notice='Customer saved under '+tenantAtStart+'. Switch back to that vendor to view it.';
+    state.customerDraft=null;state.customerVendorSelection=[];state.selectedGlobalCustomerId=null;
+    state.customerTab='edit';state.customerSaving=false;
+    state.notice='Customer '+(editing?'updated':'created')+' successfully. Vendor assignments: '+
+      (result.vendorIds?.length??1)+'. Customer ID: '+(result.customerId||result.id||payload.id);
+    state.error='';draw();
   }catch(err){
-    state.error='Unable to save customer: '+(err?.message||String(err))+
-      '. Verify your cAdmin/Vendor Admin role, App Check, selected vendor and field formats.';
-    state.notice='';
-  }finally{state.customerSaving=false;draw();}
+    state.error='Customer save failed: '+(err?.message||String(err))+
+      '. The entered details are preserved. Check the selected vendors, App Check and customer record status.';
+    state.notice='';state.customerSaving=false;draw();
+  }
   return;
  }
  const forms={'v3-supplier-form':'saveSupplier','v3-product-form':'saveProduct','v3-customer-form':'saveCustomer','v3-pricing-form':'savePricing','v3-payment-form':'reconcilePayment','v3-tax-form':'configureTax'};const action=forms[f.id];if(!action)return;
