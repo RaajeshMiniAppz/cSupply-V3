@@ -73,7 +73,7 @@ const workspace=await v3Commerce.run({auth:usr,data:{action:'getWorkspace',tenan
 assert.equal(workspace.customerId,'C-EXISTING');
 await assert.rejects(v3Commerce.run({auth:usr,data:{action:'getWorkspace',tenantId:'V3'}}),/Customer is not assigned/);
 const audit=(await db.ref(ROOT+'/roleAudit').get()).val();
-assert.equal(Object.values(audit).filter(x=>x.operation==='createGlobalCustomer').length,1);
+assert.equal(Object.values(audit).filter(x=>x.operation==='createGlobalCustomer').length,2); // name-only + assigned customer
 assert.equal(Object.values(audit).filter(x=>x.operation==='assignCustomerVendors').length,1);
 await deleteApp(app);
 console.log('PASS multi-vendor customer: create, assign, update, historical preservation, denied cross-role, frozen blocking, linked customer account access.');
