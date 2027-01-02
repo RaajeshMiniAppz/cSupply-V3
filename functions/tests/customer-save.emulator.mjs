@@ -16,6 +16,7 @@ await db.ref(root).set({tenants:{
  'V-QA':{name:'QA Vendor',status:'active',customers:{},catalog:{}},
  'V-OTHER':{name:'Other QA Vendor',status:'active',customers:{}}
 }});
+assert.equal((await db.ref(root+'/tenants/V-QA').get()).val()?.status,'active','QA vendor must exist and be active before callable tests');
 const {v3Commerce}=await import('../v3Commerce.mjs');
 assert.equal(typeof v3Commerce.run,'function','2nd-gen callable exposes direct unit test runner');
 const admin={uid:'qa-cadmin',token:{email_verified:true,csupplyV3CAdmin:true,email:'qa-cadmin@example.invalid'}};
