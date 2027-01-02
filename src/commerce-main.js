@@ -910,8 +910,8 @@ appRoot.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,
   const vendorIds=editing?[...new Set([...existingLinks,...selected])]:[];
   state.customerDraft=payload;state.customerVendorSelection=vendorIds;
   state.error='';state.customerLastError=null;state.notice='';
-  if(!payload.name||payload.name.length<2||payload.name.length>160){
-    recordCustomerError(stage,{code:'customer-name',message:'Enter a customer name between 2 and 160 characters.'},attemptId);draw();return;
+  if(!payload.name||payload.name.length>160){
+    recordCustomerError(stage,{code:'customer-name',message:'Enter a customer name (maximum 160 characters).'},attemptId);draw();return;
   }
   if(payload.id&&!/^[A-Za-z0-9_-]{1,128}$/.test(payload.id)){
     recordCustomerError(stage,{code:'customer-id',message:'Customer ID may contain only letters, numbers, hyphens or underscores.'},attemptId);draw();return;
