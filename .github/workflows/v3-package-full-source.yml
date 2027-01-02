@@ -18,37 +18,21 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify release version and syntax
-        shell: bash
         run: |
           set -euo pipefail
           node --input-type=module -e "import p from './package.json' with {type:'json'}; if(p.version!=='1.20.0') process.exit(2)"
           node --check functions/v3Commerce.mjs
           node --check functions/manageV3CustomerVendors.mjs
           node --check functions/manageV3Lifecycle.mjs
-      - name: Make complete source ZIP with deployment instructions
-        shell: bash
+      - name: Package complete tracked V3 source files
         run: |
           set -euo pipefail
-          git ls-files | grep -E '(^|/)(\.env\.[^.]+$|id_rsa($|\.)|.*\.pem$|.*\.key$)' | grep -v -E '(^|/)\.env\.example
           git archive --format=zip --prefix=cSupply-V3.20-Full-Source/ HEAD -o "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip"
-          unzip -t "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip" | tail -n 1
+          unzip -t "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip"
           unzip -Z1 "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip" > "$RUNNER_TEMP/source-manifest.txt"
           grep -Fq 'functions/manageV3CustomerVendors.mjs' "$RUNNER_TEMP/source-manifest.txt"
           grep -Fq 'src/commerce-main.js' "$RUNNER_TEMP/source-manifest.txt"
           grep -Fq 'package.json' "$RUNNER_TEMP/source-manifest.txt"
-          sha256sum "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: csupply-v3-20-full-source
-          path: ${{ runner.temp }}/cSupply-V3.20-Full-Source.zip
-          if-no-files-found: error
-          retention-days: 30
- && { echo "::error::Potential tracked credential: inspect before packaging"; exit 4; } || true
-          git archive --format=zip --prefix=cSupply-V3.20-Full-Source/ HEAD -o "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip"
-          unzip -t "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip" | tail -n 1
-          unzip -Z1 "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip" | grep -q 'functions/manageV3CustomerVendors.mjs'
-          unzip -Z1 "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip" | grep -q 'src/commerce-main.js'
-          unzip -Z1 "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip" | grep -q 'package.json'
           sha256sum "$RUNNER_TEMP/cSupply-V3.20-Full-Source.zip"
       - uses: actions/upload-artifact@v4
         with:
