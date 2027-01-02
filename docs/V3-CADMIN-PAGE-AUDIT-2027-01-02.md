@@ -51,3 +51,16 @@ Before this patch, read-only live inventory returned ACTIVE for ensureV3Bootstra
 - Full history beyond bounded cAdmin summaries; these summarize up to 150 vendors and recent 100 records per tenant. For production scale, add paged analytics service.
 - Live cross-role functional QA and Storage IAM acceptance pending authorized sessions.
 - cPanel deployment if SSH values are not configured.
+
+## Read-only production data-integrity audit — verified Jan 2, 2027
+[Run 53248463502](https://github.com/RaajeshMiniAppz/cSupply-V3/actions/runs/53248463502) completed successfully after ensuring the Firebase Admin SDK connection is closed. No records were modified.
+
+- V3 vendors: **1**, active vendors: **1**.
+- Profiles: **3**, pending profiles: **1**.
+- V3 memberships: **2**, both assigned **cAdmin**.
+- Products, suppliers, customers, customer-pricing policies, orders, PIs, invoices and payments: **0** each.
+- Role-audit entries checked: **4**.
+- Demo fixture subtrees: **0**.
+- All defined integrity findings, including missing tenant/customer links, invalid invoice totals and overpayments: **0 flags**.
+
+**Interpretation:** This proves the current V3 data is sparse and passed the defined consistency checks; it does not prove live order-to-cash workflows because no transactional records exist. Do not invent a customer or invoice merely to make a dashboard look populated. Use authorized synthetic accounts in an isolated Firebase Emulator for negative-access/lifecycle testing, or explicitly tagged V3-only temporary QA data with a verified deletion plan before conducting any live financial test.
