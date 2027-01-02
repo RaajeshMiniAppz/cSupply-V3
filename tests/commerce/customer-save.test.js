@@ -47,6 +47,6 @@ test('Customer UI retains a stable ID on retries and reports exact failures',()=
  assert.match(ui,/if\(operation==='new-customer'/);
 });
 test('Customer save backend rejects suspended vendor, preserves frozen records',()=>{
- assert.match(fn,/\['frozen','archived','suspended'\]\.includes\(v\.status\)/);
+ assert.match(fn,/\['suspended','frozen','archived'\]\.includes\(ctx\.vendor\.status\)/);
  assert.match(fn,/customerSaveDecision\(existing,fields\)/);
 });
