@@ -37,7 +37,7 @@ test('Customer form saves and edits name, email, phone, address and contact deta
  assert.match(ui,/idInput\.readOnly=true/);
  assert.match(ui,/idInput\.readOnly=false|input\.readOnly=false/);
  assert.match(commerce,/if\(action==='saveCustomer'\)/);
- assert.match(commerce,/normalizeV3Customer\(d\)/);
+ assert.match(commerce,/normalizeV3Customer\(d,\{allowBlankName:Boolean\(prior\)\}\)/);
  assert.match(commerce,/customerSaveDecision\(existing,fields\)/);
 });
 test('Supplier and customer archives retain their RTDB data and prevent edits until restored',()=>{
