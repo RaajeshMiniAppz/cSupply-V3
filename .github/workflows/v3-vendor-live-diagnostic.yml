@@ -1,0 +1,40 @@
+name: cSupply V3 - Vendor Management Live Diagnostic
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type CHECK-V3-VENDORS for a read-only function check"
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  check-vendor:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirmation == 'CHECK-V3-VENDORS') ||
+      (github.event_name == 'issue_comment' && github.event.issue.number == 2 &&
+       github.event.comment.user.login == github.repository_owner &&
+       github.event.comment.body == '/check-v3-vendor-function')
+    runs-on: ubuntu-latest
+    environment: csupply-v3-firebase
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.V3_FIREBASE_SERVICE_ACCOUNT }}
+          project_id: csupply-fb75b
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Check deployed V3 vendor callable (read-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gcloud functions describe manageV3Tenant --gen2 --region=asia-southeast1 --project=csupply-fb75b --format='value(state)' > /tmp/v3-vendor-state 2>/tmp/v3-vendor-error; then
+            echo "manageV3Tenant state: $(cat /tmp/v3-vendor-state)"
+            test "$(cat /tmp/v3-vendor-state)" = "ACTIVE"
+          else
+            echo "::error::manageV3Tenant not available or not accessible in asia-southeast1 (no mutation performed)."
+            sed -E 's/[A-Za-z0-9_-]{32,}/[redacted]/g' /tmp/v3-vendor-error | tail -n 3
+            exit 2
+          fi
