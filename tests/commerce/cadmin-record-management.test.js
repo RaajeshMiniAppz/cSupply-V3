@@ -64,7 +64,7 @@ test('cAdmin can freeze/archive/restore user access; Vendor Admin cannot manage 
  assert.match(lifecycle,/if\(recordId===actor\)/);
  assert.match(lifecycle,/isV3BootstrapEmail\(target\.email\)/);
  assert.match(lifecycle,/target\.customClaims\?\.csupplyV3CAdmin===true/);
- assert.match(lifecycle,/!ctx\.admin&&!\\['customer','tenantStaff'\\]\.includes\(existing\.role\)/);
+ assert.match(lifecycle,/!ctx\.admin&&!\['customer','tenantStaff'\]\.includes\(existing\.role\)/);
  assert.match(lifecycle,/active:next==='active'/);
  assert.match(lifecycle,/roleAudit/);
  assert.match(roles,/Restore frozen or archived V3 user access/);
