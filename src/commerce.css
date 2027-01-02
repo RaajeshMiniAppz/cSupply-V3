@@ -60,3 +60,128 @@
 .v3-inline-edit p{font-size:12px;color:#776a60}
 .v3-manage-actions button:focus-visible,.v3-reorder-btn:focus-visible{outline:2px solid #965532;outline-offset:2px}
 @media(max-width:750px){.v3-manage-actions{min-width:160px}.v3-inline-edit{padding:13px}.v3-nav-sort .v3-reorder-btn{min-height:36px}}
+
+/* V3 Customer creation validation and diagnostic feedback */
+.v3-customer-diagnostics{margin:12px 0 18px;padding:14px;border-radius:12px}
+.v3-customer-diagnostics strong{display:block;margin-bottom:6px}
+.v3-customer-diagnostics p{margin:7px 0;font-size:12px;overflow-wrap:anywhere}
+.v3-client-validation:not([hidden]){padding:10px 12px;background:#fff1ea;border:1px solid #c9694d;border-radius:8px;color:#86352a;font-size:13px;margin-top:10px}
+
+/* cSupply V3.20 — Unified interface treatments for Customer tabs, vendor
+   selection, forms, profile and error details. Inherit the approved warm theme. */
+:root{
+  --v3-ink:#29241f;
+  --v3-text-muted:#716760;
+  --v3-accent:#985431;
+  --v3-accent-hover:#7b3d22;
+  --v3-border:#e8dfd5;
+  --v3-control-border:#dbcec0;
+  --v3-cream:#fffdfa;
+  --v3-surface:#f8f4ee;
+  --v3-focus:#985431;
+}
+.v3-customer-tabs{
+  display:flex;align-items:center;gap:5px;
+  width:max-content;max-width:100%;padding:5px;
+  margin:2px 0 22px;
+  background:var(--v3-surface);
+  border:1px solid var(--v3-border);border-radius:13px;
+}
+.v3-customer-tab{
+  min-height:42px;padding:10px 20px;border:1px solid transparent;
+  border-radius:9px;background:transparent;
+  color:var(--v3-text-muted);font-size:13px;font-weight:700;
+  white-space:nowrap;transition:background .12s ease,border-color .12s ease;
+}
+.v3-customer-tab:hover{background:#f0e5db;color:var(--v3-ink)}
+.v3-customer-tab.selected,.v3-customer-tab[aria-pressed="true"]{
+  background:#fffefa;border-color:#e5d5c6;color:var(--v3-accent);
+  box-shadow:0 1px 4px #37291b12;
+}
+.v3-customer-tabs+.v3-form{margin-top:13px}
+.v3-customer-vendors{
+  grid-column:1/-1;min-width:0;
+  border:1px solid var(--v3-border);background:#fffaf5;
+  border-radius:13px;padding:18px;margin:5px 0;
+}
+.v3-customer-vendors h3{
+  margin:0 0 6px;font:750 15px Manrope,sans-serif;color:var(--v3-ink);
+}
+.v3-customer-vendors>.v3-help{margin:0 0 15px}
+.v3-customer-vendor-grid{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;margin-top:10px;
+}
+.v3-customer-vendor-grid label{
+  display:flex;flex-direction:row;align-items:center;
+  gap:12px;min-width:0;min-height:48px;
+  padding:11px 13px;background:white;border:1px solid var(--v3-control-border);
+  border-radius:10px;cursor:pointer;font-size:13px;font-weight:650;
+  color:var(--v3-ink);overflow-wrap:anywhere;
+}
+.v3-customer-vendor-grid label:hover{border-color:#bc8b71;background:#fffdfb}
+.v3-customer-vendor-grid label:has(input:checked){
+  background:#f5e9df;border-color:#bc8b71;
+}
+.v3-customer-vendor-grid label:has(input:disabled){cursor:default}
+.v3-customer-vendor-grid input[type="checkbox"],
+.v3-form .v3-customer-vendor-grid input[type="checkbox"]{
+  appearance:auto;accent-color:var(--v3-accent);
+  flex:0 0 18px;min-width:18px;width:18px;height:18px;
+  margin:0;padding:0;border-radius:4px;cursor:pointer;
+}
+.v3-customer-vendor-grid input[type="checkbox"]:disabled{cursor:default;opacity:.8}
+.v3-customer-vendor-grid label span{flex:1;min-width:0}
+.v3-customer-vendor-grid label small{font-size:10px;color:#806752}
+.v3-panel .v3-form label,.v3-panel .v3-select-label{line-height:1.4}
+.v3-panel .v3-form input:not([type="checkbox"]),
+.v3-panel .v3-form select,
+.v3-panel .v3-form textarea,
+.v3-profile-menu input,
+.v3-profile-menu select{
+  background:var(--v3-cream);border:1px solid var(--v3-control-border);
+  color:var(--v3-ink);border-radius:9px;
+}
+.v3-panel input[readonly]{color:#766960;background:#f5f1eb!important;cursor:default}
+.v3-panel input:disabled,.v3-panel select:disabled{background:#f5f1eb!important;color:#7a726d}
+.v3-button,.v3-customer-tab,.v3-profile-toggle,.v3-nav-item,.v3-reorder-btn{
+  transition:background-color .15s ease,border-color .15s ease,box-shadow .15s ease;
+}
+.v3-button.quiet:hover{background:#f0e4da;border-color:#c4a891}
+.v3-profile-toggle:hover,.v3-profile-toggle[aria-expanded="true"]{
+  background:var(--v3-surface);border-color:#c7a48b;
+}
+.v3-profile-menu{background:#fffefa;border-color:var(--v3-border)}
+.v3-profile-menu button{
+  min-height:40px;border:1px solid var(--v3-border);
+  border-radius:9px;background:var(--v3-cream);
+  padding:10px 12px;color:var(--v3-ink);
+  text-align:left;font-size:13px;font-weight:650;
+}
+.v3-profile-menu button:hover{background:#f4e6d8;color:#895130}
+.v3-profile-menu button.v3-button{background:var(--v3-accent);color:white;text-align:center}
+.v3-profile-menu button.v3-button:hover{background:var(--v3-accent-hover)}
+.v3-customer-diagnostics{border:1px solid #d7a18b;background:#fff3eb;color:#8e3c2d}
+.v3-customer-diagnostics .v3-button.quiet{background:#fffefa;color:#895130}
+.v3-client-validation:not([hidden]){margin:12px 0 0}
+.v3-panel input:focus-visible,.v3-panel select:focus-visible,
+.v3-panel textarea:focus-visible,.v3-profile-menu :is(button,input,select):focus-visible,
+.v3-customer-tab:focus-visible,.v3-button:focus-visible,
+.v3-nav-item:focus-visible,.v3-reorder-btn:focus-visible,
+.v3-customer-vendor-grid input[type="checkbox"]:focus-visible{
+  outline:2px solid var(--v3-focus);outline-offset:2px;
+}
+@media(max-width:820px){
+  .v3-profile-menu{right:12px;top:70px;width:min(390px,calc(100vw - 24px));padding:16px}
+  .v3-customer-vendor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
+  .v3-customer-tabs{width:100%;margin-bottom:14px}
+  .v3-customer-tab{flex:1;min-width:0;padding:10px 8px;white-space:normal}
+  .v3-customer-vendors{padding:13px}
+  .v3-customer-vendor-grid{grid-template-columns:1fr}
+  .v3-customer-vendor-grid label{min-height:46px}
+}
+@media(prefers-reduced-motion:reduce){
+  .v3-button,.v3-customer-tab,.v3-profile-toggle,.v3-nav-item,.v3-reorder-btn{transition:none}
+}

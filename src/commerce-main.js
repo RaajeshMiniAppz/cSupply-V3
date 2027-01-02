@@ -14,7 +14,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const list=x=>Object.entries(x||{}).map(([id,v])=>({id,...v}));
 const uid=()=>crypto.randomUUID().replaceAll('-','');
-const state={user:null,role:'guest',status:'signed-out',profile:null,tenantId:null,customerId:null,tenantChoices:{},adminData:null,workspace:null,customerChoices:{},view:'home',menu:false,loading:false,notice:'',error:'',cart:{},edit:null,editingOrder:null,previewRole:'customer',portal:'customer',vendorDetailId:null,vendorDetails:{},vendorFiles:{},vendorPreview:null,selectedPendingUid:null,selectedPendingRole:null,invitations:{},inviteRole:'customer',inviteEmail:'',cAdminMenuOrder:null,cAdminMenuLoaded:false,cAdminRearranging:false,managedUsers:[],editingUserId:null,vendorEditId:null,customerDraft:null,customerSaving:false,customerTab:'new',customerDirectory:{},customerVendorSelection:[],selectedGlobalCustomerId:null};
+const state={user:null,role:'guest',status:'signed-out',profile:null,tenantId:null,customerId:null,tenantChoices:{},adminData:null,workspace:null,customerChoices:{},view:'home',menu:false,loading:false,notice:'',error:'',cart:{},edit:null,editingOrder:null,previewRole:'customer',portal:'customer',vendorDetailId:null,vendorDetails:{},vendorFiles:{},vendorPreview:null,selectedPendingUid:null,selectedPendingRole:null,invitations:{},inviteRole:'customer',inviteEmail:'',cAdminMenuOrder:null,cAdminMenuLoaded:false,cAdminRearranging:false,managedUsers:[],editingUserId:null,vendorEditId:null,customerDraft:null,customerSaving:false,customerTab:'new',customerDirectory:{},customerVendorSelection:[],selectedGlobalCustomerId:null,customerErrors:[],customerLastError:null,customerAttemptId:null};
 const actions=Object.freeze({customer:[['home','Home'],['shop','Shop'],['orders','My Orders'],['documents','My Bills'],['profile','Account']],vendor:[['home','Overview'],['orders','Orders'],['catalog','Products'],['suppliers','Suppliers'],['customers','Customers'],['users','Users & Roles'],['pricing','Special Prices'],['documents','PI & Invoices'],['payments','Payments'],['reports','Reports'],['settings','Settings']],cAdmin:[['home','Overview'],['vendors','Vendors'],['users','Users & Roles'],['approvals','Approvals'],['audit','Audit'],['orders','Orders'],['catalog','Products'],['suppliers','Suppliers'],['customers','Customers'],['pricing','Special Prices'],['documents','PI & Invoices'],['payments','Payments'],['reports','Reports'],['settings','Data & Settings'],['profile','My Profile']]});
 const isAdmin=()=>state.role==='cAdmin';
 const vendorIdentity=()=>state.role==='tenantAdmin'||state.role==='tenantStaff';
@@ -78,7 +78,7 @@ async function refresh(){
   state.error='';
  }catch(e){if(generation===dataGeneration){state.error=e.message;state.workspace=null;}}finally{if(generation===dataGeneration){state.loading=false;draw();}}
 }
-async function observe(user){const generation=++authGeneration;dataGeneration++;const stillCurrent=()=>generation===authGeneration && auth.currentUser?.uid===user?.uid;state.user=user;state.customerDraft=null;state.customerSaving=false;state.customerTab='new';state.customerDirectory={};state.customerVendorSelection=[];state.selectedGlobalCustomerId=null;state.profile=null;state.workspace=null;state.adminData=null;state.customerChoices={};state.invitations={};state.managedUsers=[];state.editingUserId=null;state.vendorEditId=null;state.cAdminMenuOrder=null;state.cAdminMenuLoaded=false;state.cAdminRearranging=false;state.inviteRole='customer';state.inviteEmail='';state.selectedPendingUid=null;state.selectedPendingRole=null;state.vendorDetailId=null;state.vendorDetails={};state.vendorFiles={};state.vendorPreview=null;state.role='guest';state.portal='customer';state.tenantId=null;state.customerId=null;state.error='';state.notice='';
+async function observe(user){const generation=++authGeneration;dataGeneration++;const stillCurrent=()=>generation===authGeneration && auth.currentUser?.uid===user?.uid;state.user=user;state.customerDraft=null;state.customerSaving=false;state.customerLastError=null;state.customerErrors=[];state.customerAttemptId=null;state.customerTab='new';state.customerDirectory={};state.customerVendorSelection=[];state.selectedGlobalCustomerId=null;state.profile=null;state.workspace=null;state.adminData=null;state.customerChoices={};state.invitations={};state.managedUsers=[];state.editingUserId=null;state.vendorEditId=null;state.cAdminMenuOrder=null;state.cAdminMenuLoaded=false;state.cAdminRearranging=false;state.inviteRole='customer';state.inviteEmail='';state.selectedPendingUid=null;state.selectedPendingRole=null;state.vendorDetailId=null;state.vendorDetails={};state.vendorFiles={};state.vendorPreview=null;state.role='guest';state.portal='customer';state.tenantId=null;state.customerId=null;state.error='';state.notice='';
  if(!user){state.status='signed-out';draw();return;}
  state.status='loading';draw();
  try{
@@ -214,6 +214,28 @@ function suppliers(){
   'Suppliers are vendor-scoped; archived and frozen records remain available for historical reporting.');
 }
 function catalog(){const products=list(state.workspace?.catalog);return panel('Product catalog',`${canEditVendor()?form('v3-product-form',field('id','Product ID (blank = new)')+field('name','Product name','text','','required')+field('category','Category','text','General')+field('mrp','MRP (₹)','number','','step="0.01" min="0" required')+field('salePrice','Special sale price (₹)','number','','step="0.01" min="0"')+field('taxPercent','Tax %','number','0','step="0.01" min="0" max="100"')+field('stock','Stock','number','0','min="0" step="1"')+`<label>Supplier<select name="supplierId"><option value="">Not specified</option>${list(state.workspace?.suppliers).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>`+`<label>Available<select name="active"><option value="true">Yes</option><option value="false">No</option></select></label>`,'Save product'):''}<div class="v3-product-grid">${products.map(p=>`<div class="v3-product-card"><small>${esc(p.category||'Product')}</small><h3>${esc(p.name)}</h3><div class="v3-prices"><s>${money(p.mrp)}</s><b>${money(p.unitPrice??p.salePrice)}</b></div>${p.customerDiscountPercent?`<small class="v3-discount">Your additional discount: ${esc(p.customerDiscountPercent)}%</small>`:''}${canEditVendor()?button('Edit','edit-product',p.id):isCustomerPreview()?button('Add to cart','cart-add',p.id):button('Add to cart','cart-add',p.id)}</div>`).join('')||empty('No products available yet.')}</div>`,'Product sale prices are visible to assigned customers. Customer agreements can add a further discount.');}
+function recordCustomerError(stage,error,attemptId){
+  // No names, emails, customer addresses, PAN or Auth tokens are collected.
+  const raw=String(error?.code||'unknown');
+  const code=raw.slice(0,90).replace(/[^a-zA-Z0-9/_-]/g,'');
+  const message=String(error?.message||error||'Unknown error').slice(0,350);
+  const entry={at:new Date().toISOString(),attemptId:attemptId||'form',stage,code,message};
+  state.customerLastError=entry;
+  state.customerErrors=[entry,...(state.customerErrors||[])].slice(0,15);
+  state.error='Customer creation error ['+entry.attemptId+']: '+message;
+  console.error('[cSupply V3 Customer Save]',{stage,code,attemptId:entry.attemptId,message});
+  return entry;
+}
+function customerDiagnostics(){
+ const x=state.customerLastError;
+ if(!x)return '';
+ return `<div class="v3-banner warning v3-customer-diagnostics" role="alert">
+ <strong>Customer save error captured</strong>
+ <p>Reference: ${esc(x.attemptId)} · Stage: ${esc(x.stage)} · Code: ${esc(x.code)}</p>
+ <p>${esc(x.message)}</p>
+ ${button('Copy error details','copy-customer-error','','class="quiet"')}
+ <p class="v3-help">The entered form values are retained. This report contains no customer contact details.</p></div>`;
+}
 function customers(){
  const isPlatform=isAdmin(),tab=state.customerTab||'new';
  const records=list(state.workspace?.customers);
@@ -250,7 +272,7 @@ function customers(){
   <button type="button" class="v3-customer-tab ${editing?'selected':''}" data-operation="customer-tab-edit" aria-pressed="${editing}">Edit Customer</button></div>`;
  const formArea=manager()||isPlatform()?tabs+choose+
    (editing&&!draft.id?'<p class="v3-help">Select a customer or click Edit below to load existing details.</p>':
-    form('v3-customer-form',fields+multiVendor,state.customerSaving?'Saving…':editing?'Save customer changes':'Create customer')):'';
+    form('v3-customer-form',fields+multiVendor,state.customerSaving?'Saving…':editing?'Save customer changes':'Create customer')+'<p id="v3-customer-invalid-message" class="v3-client-validation" role="alert" hidden></p>'):'';
  const rows=records.map(c=>{
   const frozen=['frozen','archived'].includes(c.status);
   return `<tr><td><strong>${esc(c.name)}</strong><small class="v3-record-id">${esc(c.id)}</small></td>
@@ -264,7 +286,7 @@ function customers(){
  ${directory.map(c=>`<tr><td>${esc(c.name)}<small class="v3-record-id">${esc(c.id)}</small></td>
   <td>${(c.vendorIds||[]).map(id=>esc(state.tenantChoices[id]?.name||id)).join(', ')}</td>
   <td>${button('Edit / Assign','edit-global-customer',c.id,'class="quiet"')}</td></tr>`).join('')}</tbody></table></div>`:'';
- return panel('Customers',`${formArea}
+ return panel('Customers',`${customerDiagnostics()}${formArea}
   <h3>${state.tenantId?'Customers for selected vendor':'Vendor customer records'}</h3>
   <div class="v3-table-wrap"><table><thead><tr><th>Customer</th><th>Email</th><th>Phone</th><th>Status</th><th>Manage</th></tr></thead><tbody>${rows}</tbody></table></div>
   ${records.length?'':empty('No customers under this selected vendor.')}
@@ -517,6 +539,13 @@ appRoot.addEventListener('click',async e=>{const el=e.target.closest('[data-op],
    await moveCAdminMenu(el.dataset.id,i+(operation==='menu-up'?-1:1));return;
  }
  if(operation==='cart-add'||operation==='cart-sub'){const id=el.dataset.id;state.cart[id]=Math.max(0,(state.cart[id]||0)+(operation==='cart-add'?1:-1));draw();return;}
+ if(operation==='copy-customer-error'){
+  const entries=state.customerErrors||[];
+  const text=JSON.stringify({release:'V3.20',errors:entries},null,2);
+  try{await navigator.clipboard.writeText(text);state.notice='Diagnostic details copied.';state.error='';}
+  catch(e){state.error='Cannot access clipboard; use the displayed reference and error code.';}
+  draw();return;
+ }
  if(operation==='customer-tab-new'||operation==='customer-tab-edit'){
   state.customerTab=operation==='customer-tab-edit'?'edit':'new';
   state.customerDraft=null;state.customerVendorSelection=[];state.selectedGlobalCustomerId=null;
@@ -764,6 +793,16 @@ appRoot.addEventListener('drop',e=>{
  movingV3Nav=null;
 });
 appRoot.addEventListener('dragend',()=>{movingV3Nav=null;});
+appRoot.addEventListener('invalid',e=>{
+ const input=e.target,form=input.closest('form');
+ if(form?.id!=='v3-customer-form')return;
+ // Browser validity blocks submit events entirely; capture that failure too.
+ const stage='browser-validation';
+ const attemptId=state.customerAttemptId||'client';
+ recordCustomerError(stage,{code:'input-invalid',message:'Check '+(input.closest('label')?.textContent?.trim().slice(0,45)||input.name||'field')+': '+input.validationMessage},attemptId);
+ const banner=document.getElementById('v3-customer-invalid-message');
+ if(banner){banner.textContent=state.error;banner.hidden=false;}
+},true);
 appRoot.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f).entries());
  if(isCustomerPreview()){state.error='Please use the customer portal buttons to record an assisted action.';draw();return;}
  if(f.id==='v3-login-form'){try{await signInWithEmailAndPassword(auth,d.email,d.password);}catch(err){state.error=err.message;draw();}return;}
@@ -858,6 +897,9 @@ appRoot.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,
  }catch(err){state.error='Unable to create vendor: '+(err?.message||String(err));draw();}return;}
  if(f.id==='v3-customer-form'){
   if(state.customerSaving)return;
+  const attemptId=state.customerAttemptId||uid().slice(0,12);
+  state.customerAttemptId=attemptId;
+  let stage='validate-form';
   const editing=state.customerTab==='edit';
   const payload={...d,name:String(d.name||'').trim(),email:String(d.email||'').trim(),
     website:String(d.website||'').trim(),phone:String(d.phone||'').trim()};
@@ -865,22 +907,22 @@ appRoot.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,
   const existingLinks=isAdmin()&&editing?(state.customerDirectory[payload.id]?.vendorIds||[]):[];
   const vendorIds=[...new Set([...existingLinks,...selected])];
   state.customerDraft=payload;state.customerVendorSelection=vendorIds;
-  state.error='';state.notice='';
+  state.error='';state.customerLastError=null;state.notice='';
   if(!payload.name||payload.name.length<2||payload.name.length>160){
-    state.error='Enter a customer name between 2 and 160 characters.';draw();return;
+    recordCustomerError(stage,{code:'customer-name',message:'Enter a customer name between 2 and 160 characters.'},attemptId);draw();return;
   }
   if(payload.id&&!/^[A-Za-z0-9_-]{1,128}$/.test(payload.id)){
-    state.error='Customer ID may contain only letters, numbers, hyphens or underscores.';draw();return;
+    recordCustomerError(stage,{code:'customer-id',message:'Customer ID may contain only letters, numbers, hyphens or underscores.'},attemptId);draw();return;
   }
   if(payload.website&&!payload.website.startsWith('https://')){
-    state.error='Website must use HTTPS.';draw();return;
+    recordCustomerError(stage,{code:'website-https',message:'Website must use HTTPS.'},attemptId);draw();return;
   }
-  if(editing&&!payload.id){state.error='Select an existing customer in Edit Customer.';draw();return;}
+  if(editing&&!payload.id){recordCustomerError(stage,{code:'customer-selection',message:'Select an existing customer in Edit Customer.'},attemptId);draw();return;}
   if(isAdmin()&&(!vendorIds.length||vendorIds.length>30)){
-    state.error='Choose one or more active vendors (maximum 30).';draw();return;
+    recordCustomerError(stage,{code:'vendor-selection',message:'Choose one or more active vendors (maximum 30).'},attemptId);draw();return;
   }
   if(!isAdmin()&&(!manager()||!state.tenantId)){
-    state.error='Select your assigned vendor before saving.';draw();return;
+    recordCustomerError(stage,{code:'vendor-context',message:'Select your assigned vendor before saving.'},attemptId);draw();return;
   }
   if(!payload.id)payload.id=uid();
   state.customerDraft={...payload};
@@ -888,6 +930,7 @@ appRoot.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,
   state.customerSaving=true;
   try{
     let result;
+    stage='firebase-write';
     if(isAdmin()){
       const globalExists=!!state.customerDirectory[payload.id];
       if(editing&&!globalExists){
@@ -899,21 +942,22 @@ appRoot.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,
           vendorIds,sourceTenantId:startTenant});
       }else{
         result=await call('manageV3CustomerVendors',{action:editing?'update':'create',
-          customerId:payload.id,vendorIds,details:payload});
+          customerId:payload.id,vendorIds,details:payload,diagnosticId:attemptId});
       }
     }else{
       result=await commerce('saveCustomer',payload,startTenant);
     }
     if(!result?.ok)throw Error('Firebase did not confirm that the customer was saved.');
-    await refresh();
+    stage='refresh-customer-list';
+    try{await refresh();}catch(refreshError){console.warn('Customer saved but list refresh failed',refreshError.code||refreshError.message);}
     state.customerDraft=null;state.customerVendorSelection=[];state.selectedGlobalCustomerId=null;
     state.customerTab='edit';state.customerSaving=false;
+    state.customerAttemptId=null;state.customerLastError=null;
     state.notice='Customer '+(editing?'updated':'created')+' successfully. Vendor assignments: '+
       (result.vendorIds?.length??1)+'. Customer ID: '+(result.customerId||result.id||payload.id);
     state.error='';draw();
   }catch(err){
-    state.error='Customer save failed: '+(err?.message||String(err))+
-      '. The entered details are preserved. Check the selected vendors, App Check and customer record status.';
+    recordCustomerError(stage,err,attemptId);
     state.notice='';state.customerSaving=false;draw();
   }
   return;
