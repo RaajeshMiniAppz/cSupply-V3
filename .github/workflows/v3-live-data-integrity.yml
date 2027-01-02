@@ -1,0 +1,26 @@
+name: cSupply V3 - Read-only Live Data Integrity Audit
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+jobs:
+  integrity:
+    if: >-
+      github.event.issue.number == 2 &&
+      github.event.comment.user.login == github.repository_owner &&
+      github.event.comment.body == '/audit-v3-cadmin-data'
+    environment: csupply-v3-firebase
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.V3_FIREBASE_SERVICE_ACCOUNT }}
+          project_id: csupply-fb75b
+      - run: npm install --no-save --no-package-lock --no-audit --no-fund firebase-admin
+      - name: Examine V3 schema, authorizations and financial invariants without changing records
+        run: node scripts/v3-live-data-integrity.mjs
