@@ -50,6 +50,7 @@ export const manageV3Invitation=onCall({region:'asia-southeast1',enforceAppCheck
   if(target){
    if(target.disabled||target.customClaims?.csupplyV3CAdmin===true)fail('permission-denied','Target account cannot be assigned');
    const prior=(await db.ref(ROOT+'/memberships/'+target.uid).get()).val();
+   if(['frozen','archived'].includes(prior?.accessStatus))fail('permission-denied','Restore frozen or archived user access before inviting');
    if(prior?.active===true)fail('already-exists','This account has an active V3 role; use authorized role management');
   }
   const id=invitationKey(email),ref=db.ref(ROOT+'/userInvitations/'+id),now=Date.now();
@@ -92,6 +93,8 @@ export const acceptV3Invitation=onCall({region:'asia-southeast1',enforceAppCheck
  if(invite.expiresAt<=now)return {ok:true,activated:false,reason:'expired'};
  const membershipRef=db.ref(ROOT+'/memberships/'+user.uid);
  const existing=(await membershipRef.get()).val();
+ if(['frozen','archived'].includes(existing?.accessStatus))
+  fail('permission-denied','Frozen or archived user access requires an administrator to restore it');
  if(existing?.active===true){
   if(sameMembership(existing,invite)&&invite.status==='pending')
    return {ok:true,activated:true,role:existing.role,tenantId:existing.tenantId};
