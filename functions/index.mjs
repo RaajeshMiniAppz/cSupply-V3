@@ -10,3 +10,5 @@ export {manageV3Invitation,acceptV3Invitation} from './v3Invitations.mjs';
 export {manageV3Lifecycle} from './manageV3Lifecycle.mjs';
 
 export {manageV3CustomerVendors} from './manageV3CustomerVendors.mjs';
+
+export {manageV3Support} from './manageV3Support.mjs';

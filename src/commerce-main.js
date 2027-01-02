@@ -5,17 +5,19 @@ import {getFunctions,httpsCallable} from 'firebase/functions';
 import {initializeAppCheck,ReCaptchaEnterpriseProvider} from 'firebase/app-check';
 import {firebaseConfig} from './firebase.js';
 import {priceForCustomer,priceOrder} from './v3-commerce-domain.js';
+import {mountV3Support} from './v3-support.js';
 const ROOT='Versions/Version3_0';const app=getApps().find(a=>a.name==='csupply-v3')||initializeApp(firebaseConfig,'csupply-v3');
 const auth=getAuth(app),db=getDatabase(app),functions=getFunctions(app,'asia-southeast1');
 const siteKey=import.meta.env.VITE_V3_APPCHECK_SITE_KEY||'';let appCheck=false;
 if(siteKey){try{initializeAppCheck(app,{provider:new ReCaptchaEnterpriseProvider(siteKey),isTokenAutoRefreshEnabled:true});appCheck=true;}catch(e){console.warn('App Check setup:',e.code||e.message);}}
 const appRoot=document.getElementById('app');
+let supportWidget=null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const list=x=>Object.entries(x||{}).map(([id,v])=>({id,...v}));
 const uid=()=>crypto.randomUUID().replaceAll('-','');
 const state={user:null,role:'guest',status:'signed-out',profile:null,tenantId:null,customerId:null,tenantChoices:{},adminData:null,workspace:null,customerChoices:{},view:'home',menu:false,loading:false,notice:'',error:'',cart:{},edit:null,editingOrder:null,previewRole:'customer',portal:'customer',vendorDetailId:null,vendorDetails:{},vendorFiles:{},vendorPreview:null,selectedPendingUid:null,selectedPendingRole:null,invitations:{},inviteRole:'customer',inviteEmail:'',cAdminMenuOrder:null,cAdminMenuLoaded:false,cAdminRearranging:false,managedUsers:[],editingUserId:null,vendorEditId:null,customerDraft:null,customerSaving:false,customerTab:'new',customerDirectory:{},customerVendorSelection:[],selectedGlobalCustomerId:null,customerErrors:[],customerLastError:null,customerAttemptId:null};
-const actions=Object.freeze({customer:[['home','Home'],['shop','Shop'],['orders','My Orders'],['documents','My Bills'],['profile','Account']],vendor:[['home','Overview'],['orders','Orders'],['catalog','Products'],['suppliers','Suppliers'],['customers','Customers'],['users','Users & Roles'],['pricing','Special Prices'],['documents','PI & Invoices'],['payments','Payments'],['reports','Reports'],['settings','Settings']],cAdmin:[['home','Overview'],['vendors','Vendors'],['users','Users & Roles'],['approvals','Approvals'],['audit','Audit'],['orders','Orders'],['catalog','Products'],['suppliers','Suppliers'],['customers','Customers'],['pricing','Special Prices'],['documents','PI & Invoices'],['payments','Payments'],['reports','Reports'],['settings','Data & Settings'],['profile','My Profile']]});
+const actions=Object.freeze({customer:[['home','Home'],['shop','Shop'],['orders','My Orders'],['documents','My Bills'],['profile','Account']],vendor:[['home','Overview'],['orders','Orders'],['catalog','Products'],['suppliers','Suppliers'],['customers','Customers'],['users','Users & Roles'],['pricing','Special Prices'],['documents','PI & Invoices'],['payments','Payments'],['reports','Reports'],['settings','Settings']],cAdmin:[['home','Overview'],['vendors','Vendors'],['users','Users & Roles'],['approvals','Approvals'],['audit','Audit'],['supports','Supports'],['orders','Orders'],['catalog','Products'],['suppliers','Suppliers'],['customers','Customers'],['pricing','Special Prices'],['documents','PI & Invoices'],['payments','Payments'],['reports','Reports'],['settings','Data & Settings'],['profile','My Profile']]});
 const isAdmin=()=>state.role==='cAdmin';
 const vendorIdentity=()=>state.role==='tenantAdmin'||state.role==='tenantStaff';
 const elevated=()=>isAdmin()||vendorIdentity();
@@ -42,10 +44,11 @@ async function refresh(){
    if(!state.cAdminMenuLoaded){
      const keys=actions.cAdmin.map(([key])=>key);
      const serverOrder=admin.menuOrder;
-     if(Array.isArray(serverOrder)&&serverOrder.length===keys.length&&
-        new Set(serverOrder).size===keys.length&&serverOrder.every(key=>keys.includes(key))){
-       state.cAdminMenuOrder=serverOrder.slice();
-       try{localStorage.setItem('csupply-v3-menu-'+state.user.uid,JSON.stringify(serverOrder));}catch{}
+     if(Array.isArray(serverOrder)&&new Set(serverOrder).size===serverOrder.length&&
+        serverOrder.every(key=>keys.includes(key))){
+       const normalized=[...serverOrder,...keys.filter(key=>!serverOrder.includes(key))];
+       state.cAdminMenuOrder=normalized;
+       try{localStorage.setItem('csupply-v3-menu-'+state.user.uid,JSON.stringify(normalized));}catch{}
      }
      state.cAdminMenuLoaded=true;
    }
@@ -497,15 +500,16 @@ function restrictedPage(route){
  const message=state.status==='pending'?'Your account is signed in, but your V3 role is awaiting assignment. Orders, documents and vendor actions become available only after authorized approval.':state.status==='profile-required'?'Please complete your profile before requesting access.':'Sign in with an authorized account to access these records.';
  return panel(label+' — Access pending',`<div class="v3-empty"><p>${esc(message)}</p><button class="v3-button" data-route="profile">View my profile</button></div>`,'We keep protected business information hidden until your access is verified.');
 }
+function supports(){return panel('Supports','<div id="v3-support-admin-root" aria-label="cAdmin support task checklist"></div>','All V3 support requests with status, attachments and completion audit.');}
 function appPage(){const route=state.view;
  if(state.status!=='ready'&&!['home','profile'].includes(route))return restrictedPage(route);
  if(isAdminPortal()&&!state.tenantId&&['catalog','suppliers','pricing'].includes(route))
   return panel('Select a vendor first','<p>Choose a vendor in the top header to manage its catalog, suppliers, customers and special prices. No cross-vendor changes are made without a selection.</p>');
  if(state.status==='ready'&&isCustomerPreview()&&!state.customerId&&route!=='profile')return panel('Choose a customer','<p>Select a customer above to view their read-only Customer portal.</p>');
  if(state.status==='ready'&&isVendor()&&!state.tenantId&&route!=='profile')return panel('Choose a vendor','<p>Select a vendor above to view the Vendor portal.</p>');
- switch(route){case 'home':return home();case 'profile':return profile();case 'shop':return shop();case 'catalog':return catalog();case 'suppliers':return suppliers();case 'customers':return customers();case 'pricing':return pricing();case 'orders':return orders();case 'documents':return documents();case 'payments':return payments();case 'reports':return reports();case 'settings':return settings();case 'vendors':return vendors();case 'users':return users();case 'approvals':return approvals();case 'audit':return audit();default:return home();}}
-function draw(){const nav=navItems();if(!nav.some(([v])=>v===state.view))state.view='home';const content=appPage();appRoot.innerHTML=`<div class="v3-shell">${header()}<main class="v3-main"><div class="v3-page-title"><small>${isAdminPortal()?'cAdmin':isVendor()?'Vendor portal':'Customer portal'}</small><h1>${esc(nav.find(([k])=>k===state.view)?.[1]||'Home')}</h1><p>Quick, guided actions with secure approvals and clear status.</p></div>${state.loading?'<div class="v3-banner">Loading your V3 data…</div>':''}${state.error?`<div class="v3-banner warning" role="alert">${esc(state.error)}</div>`:''}${state.notice?`<div class="v3-banner ok" role="status">${esc(state.notice)}</div>`:''}${isCustomerPreview()?`<div class="v3-banner" role="status">${state.customerId?'Customer portal: '+esc(state.customerChoices[state.customerId]?.name||state.customerId):'Select a customer'} at ${esc(state.tenantChoices[state.tenantId]?.name||state.tenantId||'Assigned vendor')}. You remain signed in as ${esc(state.role)}; no customer impersonation.</div>`:''}${content}<footer>cSupply V3.20 · Existing Firebase · V3 namespace only · ${state.status==='ready'?'Authenticated role':'No live permissions'}</footer></main></div>`;}
-function go(v){state.view=v;state.menu=false;state.error='';state.notice='';draw();window.scrollTo(0,0);}
+ switch(route){case 'home':return home();case 'profile':return profile();case 'shop':return shop();case 'catalog':return catalog();case 'suppliers':return suppliers();case 'customers':return customers();case 'pricing':return pricing();case 'orders':return orders();case 'documents':return documents();case 'payments':return payments();case 'reports':return reports();case 'settings':return settings();case 'vendors':return vendors();case 'users':return users();case 'approvals':return approvals();case 'audit':return audit();case 'supports':return supports();default:return home();}}
+function draw(){const nav=navItems();if(!nav.some(([v])=>v===state.view))state.view='home';const content=appPage();appRoot.innerHTML=`<div class="v3-shell">${header()}<main class="v3-main"><div class="v3-page-title"><small>${isAdminPortal()?'cAdmin':isVendor()?'Vendor portal':'Customer portal'}</small><h1>${esc(nav.find(([k])=>k===state.view)?.[1]||'Home')}</h1><p>Quick, guided actions with secure approvals and clear status.</p></div>${state.loading?'<div class="v3-banner">Loading your V3 data…</div>':''}${state.error?`<div class="v3-banner warning" role="alert">${esc(state.error)}</div>`:''}${state.notice?`<div class="v3-banner ok" role="status">${esc(state.notice)}</div>`:''}${isCustomerPreview()?`<div class="v3-banner" role="status">${state.customerId?'Customer portal: '+esc(state.customerChoices[state.customerId]?.name||state.customerId):'Select a customer'} at ${esc(state.tenantChoices[state.tenantId]?.name||state.tenantId||'Assigned vendor')}. You remain signed in as ${esc(state.role)}; no customer impersonation.</div>`:''}${content}<footer>cSupply V3.20 · Existing Firebase · V3 namespace only · ${state.status==='ready'?'Authenticated role':'No live permissions'}</footer></main></div>`;supportWidget?.renderAdmin(appRoot.querySelector('#v3-support-admin-root'));}
+function go(v){state.view=v;state.menu=false;state.error='';state.notice='';draw();if(v==='supports'&&isAdmin())void supportWidget?.refresh();window.scrollTo(0,0);}
 async function execute(action,data={}){if(isCustomerPreview()&&!['placeOrder','approvePI'].includes(action))throw Error('This operation is not authorized in the Customer portal.');state.loading=true;state.error='';draw();try{const result=await commerce(action,data);state.notice=`${action.replace(/([A-Z])/g,' $1')} completed. ${result.reference||result.status||''}`;state.cart={};await refresh();}catch(err){state.error=err.message;}finally{state.loading=false;draw();}}
 function fillFrom(id,record){const form=document.getElementById(id);if(!form)return;
   for(const [key,value] of Object.entries(record)){const input=form.elements.namedItem(key);if(input&&typeof value!=='object')input.value=value??'';}
@@ -976,3 +980,4 @@ appRoot.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,
  await execute(action,payload);
 });
 draw();
+supportWidget=mountV3Support({getUser:()=>auth.currentUser,isAdmin:()=>state.role==='cAdmin'&&state.status==='ready',invoke:(action,data)=>call('manageV3Support',{action,...data})});

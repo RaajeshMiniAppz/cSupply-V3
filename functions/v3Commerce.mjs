@@ -74,7 +74,7 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
  const d=req(request.data),action=validateText(d.action,50);
  if(action==='saveCAdminMenuOrder'){
    if(!request.auth||!cAdmin(request.auth))fail('permission-denied','Verified V3 cAdmin required');
-   const keys=["home","vendors","users","approvals","audit","orders","catalog","suppliers","customers","pricing","documents","payments","reports","settings","profile"];
+   const keys=["home","vendors","users","approvals","audit","supports","orders","catalog","suppliers","customers","pricing","documents","payments","reports","settings","profile"];
    const order=d.order;
    if(!Array.isArray(order)||order.length!==keys.length||
       new Set(order).size!==keys.length||
