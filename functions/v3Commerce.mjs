@@ -9,6 +9,7 @@ import {getDatabase} from 'firebase-admin/database';
 import {getAuth} from 'firebase-admin/auth';
 import {randomUUID} from 'node:crypto';
 import {isId,validateText,money,fromPaise,priceOrder,sanitizePolicy,percentage,nextInvoiceStatus} from './commerce-domain.mjs';
+import {normalizeV3Customer,customerSaveDecision} from './v3-customer-record.mjs';
 if(!getApps().length)initializeApp();
 const ROOT='Versions/Version3_0';
 const cAdmin=auth=>auth.token.email_verified===true && auth.token.csupplyV3CAdmin===true;
@@ -168,21 +169,32 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
   return createOrUpdate(ctx,'catalog',id,{id,name:validateText(d.name,160),category:validateText(d.category||'General',80),description:String(d.description||'').slice(0,500),unit:validateText(d.unit||'piece',30),mrp,salePrice,taxPercent,supplierId,active:d.active!==false,stock:Number.isInteger(d.stock)&&d.stock>=0?d.stock:0});
  }
  if(action==='saveCustomer'){
-  allow(ctx,'settings');const id=safeId(d.id||randomUUID().replaceAll('-',''));
-  const email=d.email?validateText(d.email,160):'';
-  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail('invalid-argument','Invalid customer email');
-  const phone=String(d.phone||'').trim(),address1=String(d.address1||'').trim(),address2=String(d.address2||'').trim();
-  const city=String(d.city||'').trim(),state=String(d.state||'').trim(),postalCode=String(d.postalCode||'').trim();
-  const website=String(d.website||'').trim(),contactPerson=String(d.contactPerson||'').trim();
-  if(phone.length>30||address1.length>200||address2.length>200||city.length>100||state.length>100||
-     postalCode.length>20||contactPerson.length>120||website.length>250)
-     fail('invalid-argument','Customer contact or address field exceeds its limit');
-  if(phone&&!/^\+?[0-9 ()-]{7,30}$/.test(phone))fail('invalid-argument','Invalid customer phone');
-  if(website){let url;try{url=new URL(website)}catch{fail('invalid-argument','Invalid customer website')}
-    if(url.protocol!=='https:'||url.username||url.password)fail('invalid-argument','Customer website must use HTTPS');}
-  return createOrUpdate(ctx,'customers',id,{id,name:validateText(d.name,160),email,phone,
-   address1,address2,city,state,postalCode,website,contactPerson,
-   status:d.status==='inactive'?'inactive':'active'});
+  allow(ctx,'settings');
+  const id=safeId(d.id||randomUUID().replaceAll('-',''));
+  let fields;try{fields=normalizeV3Customer(d)}catch(e){fail('invalid-argument',e.message)}
+  // Record and audit are committed in one V3 tenant transaction.
+  const at=Date.now(),eventId=randomUUID().replaceAll('-','');
+  let rejection=null;
+  const ref=ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}`);
+  const tx=await ref.transaction(v=>{
+    if(!v||['frozen','archived','suspended'].includes(v.status)){
+      rejection='Selected vendor is not active for customer changes';return;
+    }
+    v.customers??={};
+    const existing=v.customers[id]||null;
+    let updated;try{updated=customerSaveDecision(existing,fields)}
+    catch(e){rejection=e.message;return}
+    v.customers[id]={...updated,id,createdAt:existing?.createdAt||at,
+      createdBy:existing?.createdBy||ctx.uid,updatedAt:at,updatedBy:ctx.uid};
+    v.activity??={};
+    v.activity[eventId]={operation:existing?'editCustomer':'createCustomer',
+      actorUid:ctx.uid,tenantId:ctx.tenantId,customerId:id,at};
+    return v;
+  },undefined,false);
+  if(!tx.committed)fail('failed-precondition',rejection||'Customer change was not committed; refresh and retry');
+  const saved=tx.snapshot.val()?.customers?.[id];
+  if(!saved||saved.name!==fields.name)fail('internal','Customer save could not be verified');
+  return {ok:true,id,tenantId:ctx.tenantId,status:saved.status};
  }
  if(action==='savePricing'){
   allow(ctx,'settings');const customerId=safeId(d.customerId);
