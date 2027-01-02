@@ -243,7 +243,7 @@ function customers(){
  const editing=tab==='edit',draft=state.customerDraft||{};
  const cf=(key,label,type='text',extra='')=>field(key,label,type,draft[key]??'',extra);
  const fields=editing?cf('id','Customer ID','text','readonly')+
-   cf('name','Customer name','text','required maxlength="160"')+
+   cf('name','Customer name','text','maxlength="160"')+
    cf('email','Email','email','maxlength="160"')+
    cf('phone','Phone','tel','maxlength="30"')+
    cf('contactPerson','Contact person','text','maxlength="120"')+
@@ -910,8 +910,8 @@ appRoot.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,
   const vendorIds=editing?[...new Set([...existingLinks,...selected])]:[];
   state.customerDraft=payload;state.customerVendorSelection=vendorIds;
   state.error='';state.customerLastError=null;state.notice='';
-  if(!payload.name||payload.name.length>160){
-    recordCustomerError(stage,{code:'customer-name',message:'Enter a customer name (maximum 160 characters).'},attemptId);draw();return;
+  if((!editing&&!payload.name)||payload.name.length>160){
+    recordCustomerError(stage,{code:'customer-name',message:editing?'Customer name cannot exceed 160 characters.':'Enter a customer name (maximum 160 characters).'},attemptId);draw();return;
   }
   if(payload.id&&!/^[A-Za-z0-9_-]{1,128}$/.test(payload.id)){
     recordCustomerError(stage,{code:'customer-id',message:'Customer ID may contain only letters, numbers, hyphens or underscores.'},attemptId);draw();return;
@@ -953,7 +953,9 @@ appRoot.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,
     stage='refresh-customer-list';
     try{await refresh();}catch(refreshError){console.warn('Customer saved but list refresh failed',refreshError.code||refreshError.message);}
     const savedId=result.customerId||result.id||payload.id;
-    state.customerDraft={...payload,id:savedId};state.customerVendorSelection=result.vendorIds||[];state.selectedGlobalCustomerId=savedId;
+    const savedCustomer=isAdmin()?state.customerDirectory?.[savedId]:state.workspace?.customers?.[savedId];
+    state.customerDraft=savedCustomer?{...savedCustomer}:{...payload,id:savedId};
+    state.customerVendorSelection=result.vendorIds||[];state.selectedGlobalCustomerId=savedId;
     state.customerTab='edit';state.customerSaving=false;
     state.customerAttemptId=null;state.customerLastError=null;
     state.notice='Customer '+(editing?'updated':'created')+' successfully. Vendor assignments: '+

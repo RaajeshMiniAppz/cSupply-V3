@@ -32,6 +32,14 @@ assert.equal((await db.ref(ROOT+'/tenants/V1/customers/C-NAME-ONLY').get()).exis
 const addVendor=await call(admin,'update',{customerId:'C-NAME-ONLY',details:{name:'Name Only Customer',phone:'+919876543210'},vendorIds:['V2']});
 assert.deepEqual(addVendor.vendorIds,['V2']);
 assert.equal((await db.ref(ROOT+'/tenants/V2/customers/C-NAME-ONLY/phone').get()).val(),'+919876543210');
+const editWithoutName=await call(admin,'update',{customerId:'C-NAME-ONLY',vendorIds:[],
+ details:{name:'',email:'accounts@example.com',city:'Chennai',phone:''}});
+assert.equal(editWithoutName.ok,true);
+assert.equal((await db.ref(ROOT+'/customerDirectory/C-NAME-ONLY/name').get()).val(),'Name Only Customer');
+assert.equal((await db.ref(ROOT+'/customerDirectory/C-NAME-ONLY/email').get()).val(),'accounts@example.com');
+assert.equal((await db.ref(ROOT+'/tenants/V2/customers/C-NAME-ONLY/name').get()).val(),'Name Only Customer');
+assert.equal((await db.ref(ROOT+'/tenants/V2/customers/C-NAME-ONLY/phone').get()).val(),'');
+
 const details={name:'Alpha Hospital Pvt Ltd',email:'finance@alpha.example',phone:'+919876543210',status:'active',city:'Chennai'};
 let result=await call(admin,'create',{customerId:'C-EXISTING',details,vendorIds:['V1']});
 assert.equal(result.ok,true);

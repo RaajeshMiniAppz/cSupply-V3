@@ -16,6 +16,25 @@ test('Updates customer contact and address without removing prior history',()=>{
  assert.equal(changed.name,'New Customer');assert.equal(changed.email,'test@example.com');
  assert.equal(changed.city,'Chennai');assert.equal(changed.phone,'+91 98765 43210');
 });
+test('Edit Customer accepts blank fields while retaining original name and history',()=>{
+ const existing={id:'C-100',name:'Original Hospital',status:'active',createdAt:123,history:{event1:{actorUid:'u'}}};
+ const details=normalizeV3Customer({name:'',email:'',phone:'',website:'',city:'',address1:''},{allowBlankName:true});
+ const saved=customerSaveDecision(existing,details);
+ assert.equal(saved.name,'Original Hospital');
+ assert.equal(saved.email,'');
+ assert.equal(saved.phone,'');
+ assert.equal(saved.address1,'');
+ assert.equal(saved.createdAt,123);
+ assert.deepEqual(saved.history,existing.history);
+ assert.throws(()=>customerSaveDecision(null,details),/required to create/);
+});
+test('Edit Customer has no mandatory detail fields and does not contain a GST checkbox',()=>{
+ assert.match(ui,/const fields=editing\?cf\('id','Customer ID','text','readonly'\)/);
+ assert.match(ui,/cf\('name','Customer name','text','maxlength="160"'\)/);
+ assert.match(ui,/if\(\(!editing&&!payload\.name\)\|\|payload\.name\.length>160\)/);
+ assert.match(fn,/allowBlankName:Boolean\(prior\)/);
+ assert.doesNotMatch(ui,/GST registered|gstRegistered|gstRegisteredCheckbox/i);
+});
 test('Reject invalid customer details and insecure URLs',()=>{
  assert.equal(normalizeV3Customer({name:'A'}).name,'A');
  assert.throws(()=>normalizeV3Customer({name:''}),/required/);

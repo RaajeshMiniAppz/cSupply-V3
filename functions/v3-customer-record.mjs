@@ -4,10 +4,10 @@ const optional=(value,max,label)=>{
  if(result===null||result.length>max)throw new Error(label+' must be '+max+' characters or fewer');
  return result;
 };
-export function normalizeV3Customer(payload){
+export function normalizeV3Customer(payload,{allowBlankName=false}={}){
  if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new Error('Invalid customer details');
  const name=optional(payload.name,160,'Customer name');
- if(!name)throw new Error('Customer name is required');
+ if(!name&&!allowBlankName)throw new Error('Customer name is required');
  const email=optional(payload.email,160,'Customer email').toLowerCase();
  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error('Enter a valid customer email');
  const phone=optional(payload.phone,30,'Contact phone');
@@ -30,5 +30,7 @@ export function normalizeV3Customer(payload){
 }
 export function customerSaveDecision(existing,details){
  if(existing&&['frozen','archived'].includes(existing.status))throw new Error('Customer is frozen or archived: restore before editing');
- return {...existing,...details};
+ const normalizedName=String(details?.name||'').trim();
+ if(!normalizedName&&!existing?.name)throw new Error('Customer name is required to create a customer');
+ return {...existing,...details,name:normalizedName||existing.name};
 }

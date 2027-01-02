@@ -31,7 +31,7 @@ export const manageV3CustomerVendors=onCall({region:'asia-southeast1',enforceApp
  const id=d.customerId||(action==='create'?randomUUID().replaceAll('-',''):null);
  if(typeof id!=='string'||!ID.test(id))fail('invalid-argument','Invalid customer identifier');
  let vendors;try{vendors=normalizeV3VendorIds(d.vendorIds||[],{allowEmpty:action!=='assign'})}catch(e){fail('invalid-argument',e.message)}
- const details=action==='assign'?null:(()=>{try{return normalizeV3Customer(d.details)}catch(e){fail('invalid-argument',e.message)}})();
+ const details=action==='assign'?null:(()=>{try{return normalizeV3Customer(d.details,{allowBlankName:action==='update'})}catch(e){fail('invalid-argument',e.message)}})();
  const eventKey=db.ref(ROOT+'/roleAudit').push().key;
  // Admin SDK transactions may first invoke their handler with null before a
  // local RTDB cache is populated. Seed only from an explicitly read V3 snapshot;
@@ -82,7 +82,7 @@ export const manageV3CustomerVendors=onCall({region:'asia-southeast1',enforceApp
   if(legacy){try{imported=normalizeV3Customer(legacy)}catch{failure='Existing vendor customer details are invalid';return;}}
   const recordDetails=details||prior||imported;
   if(!recordDetails){failure='Customer details missing';return;}
-  const merged={...prior,...common(recordDetails),id,status:details?.status||prior?.status||'active',
+  const merged={...prior,...common(recordDetails),name:details?.name||prior?.name||imported?.name,id,status:details?.status||prior?.status||'active',
     vendorIds:Object.fromEntries([...mergedVendors].map(v=>[v,true])),
     createdAt:prior?.createdAt||now,createdBy:prior?.createdBy||actor.uid,updatedAt:now,updatedBy:actor.uid};
   data.customerDirectory??={};data.customerDirectory[id]=merged;
