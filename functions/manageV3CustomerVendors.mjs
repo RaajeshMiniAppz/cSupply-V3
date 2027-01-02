@@ -18,6 +18,10 @@ export const manageV3CustomerVendors=onCall({region:'asia-southeast1',enforceApp
  if(!actor||actor.token.email_verified!==true||actor.token.csupplyV3CAdmin!==true)
    fail('permission-denied','Verified cAdmin required');
  const d=request.data||{},action=d.action,db=getDatabase(),now=Date.now();
+ const traceId=typeof d.diagnosticId==='string'&&/^[a-f0-9]{8,16}$/.test(d.diagnosticId)?d.diagnosticId:'server';
+ const reportError=(stage,error)=>{
+  console.error('[V3 customer write failure]',{traceId,action,stage,code:error?.code||'unknown'});
+ };
  if(action==='list'){
   const data=(await db.ref(ROOT+'/customerDirectory').limitToLast(300).get()).val()||{};
   return {customers:Object.fromEntries(Object.entries(data).map(([id,r])=>[id,{id,...common(r),status:r.status,
@@ -32,15 +36,27 @@ export const manageV3CustomerVendors=onCall({region:'asia-southeast1',enforceApp
  // Admin SDK transactions may first invoke their handler with null before a
  // local RTDB cache is populated. Seed only from an explicitly read V3 snapshot;
  // RTDB server revision validation retries against the latest committed state.
- const initial=(await db.ref(ROOT).get()).val();
+ let initial;try{initial=(await db.ref(ROOT).get()).val()}catch(e){reportError('read-namespace',e);fail('unavailable','Customer service cannot read V3 data; error reference '+traceId)}
  if(!initial?.tenants)fail('failed-precondition','V3 tenant namespace is unavailable');
- let failure=null;
- const tx=await db.ref(ROOT).transaction(current=>{
+ let failure=null,idempotent=false;
+ let tx;try{tx=await db.ref(ROOT).transaction(current=>{
+  idempotent=false;
   failure=null;
   const data=current??structuredClone(initial);
   if(!data?.tenants){failure='V3 namespace is unavailable';return;}
   const directory=data.customerDirectory||{},prior=directory[id];
-  if(action==='create'&&prior){failure='Customer already exists';return;}
+  if(action==='create'&&prior){
+    const fieldsMatch=details&&Object.entries(common(details)).every(([field,value])=>(prior[field]||'')===value)
+      &&prior.status===details.status;
+    const linksMatch=vendors.every(tenantId=>prior.vendorIds?.[tenantId])&&
+      Object.keys(prior.vendorIds||{}).length===vendors.length;
+    if(fieldsMatch&&linksMatch){
+      // Network retry after a committed create: return the existing identity
+      // without producing a duplicate customer or duplicate audit event.
+      idempotent=true;return data;
+    }
+    failure='Customer already exists with different details; open Edit Customer';return;
+  }
   if(action==='update'&&!prior){failure='Choose an existing global customer';return;}
   if(prior&&['frozen','archived'].includes(prior.status)){failure='Restore global customer before editing';return;}
   const sourceTenantId=d.sourceTenantId;
@@ -83,7 +99,13 @@ export const manageV3CustomerVendors=onCall({region:'asia-southeast1',enforceApp
   data.roleAudit[eventKey]={operation:action==='create'?'createGlobalCustomer':action==='update'?'updateGlobalCustomer':'assignCustomerVendors',
     actorUid:actor.uid,customerId:id,tenantIds:[...mergedVendors],at:now};
   return data;
- },undefined,false);
- if(!tx.committed)fail('failed-precondition',failure||'Customer links were not saved');
- return {ok:true,customerId:id,vendorIds:Object.keys(tx.snapshot.val()?.customerDirectory?.[id]?.vendorIds||{}),operation:action};
+ },undefined,false)}catch(e){
+  reportError('commit-v3-customer',e);
+  fail('unavailable','Customer save could not be committed. Error reference '+traceId);
+ }
+ if(!tx.committed){
+  console.warn('[V3 customer validation failure]',{traceId,action,stage:'validation',reason:failure||'not-committed'});
+  fail('failed-precondition',(failure||'Customer links were not saved')+' [reference '+traceId+']');
+ }
+ return {ok:true,customerId:id,vendorIds:Object.keys(tx.snapshot.val()?.customerDirectory?.[id]?.vendorIds||{}),operation:action,idempotent};
 });
