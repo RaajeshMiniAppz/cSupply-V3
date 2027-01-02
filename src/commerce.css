@@ -260,3 +260,14 @@
  .v3-support-fab{padding:11px 16px;font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){.v3-support-fab:hover{transform:none}}
+
+/* Floating entry stays on the brand accent after base button styles cascade. */
+.v3-support-button.v3-support-fab{
+ background:#985431;color:#fff;border-color:#84492f;
+ min-height:51px;padding:12px 20px;border-radius:100px;
+ font:700 14px 'DM Sans',sans-serif;
+}
+.v3-support-button.v3-support-fab:hover{background:#7b3d22}
+@media(max-width:820px){
+ .v3-support-button.v3-support-fab{min-height:48px;padding:11px 16px;font-size:12px}
+}
