@@ -19,3 +19,20 @@
 @media(max-width:1140px){.v3-top{gap:10px}.v3-top-selectors{gap:6px}.v3-top-selectors label{font-size:10px}.v3-top-selectors select{width:130px}}
 @media(max-width:820px){.v3-top-selectors{order:3;width:100%;flex-basis:100%;gap:8px}.v3-top-selectors label{flex:1 1 30%;min-width:0;display:grid;gap:3px}.v3-top-selectors select{width:100%;max-width:100%}}
 @media(max-width:430px){.v3-top-selectors label{flex-basis:30%;font-size:10px}.v3-top-selectors select{font-size:11px;padding-inline:5px;height:37px}}
+
+/* cSupply V3.19 — cAdmin vendor legal/contact editor and protected attachments */
+.v3-vendor-notes{grid-column:1/-1}
+.v3-vendor-notes textarea{width:100%;min-height:90px;padding:11px;border:1px solid #dbcec0;border-radius:9px;background:#fffdfa;color:#30251e;resize:vertical;font:inherit}
+.v3-vendor-uploads{margin-top:24px;padding-top:20px;border-top:1px solid #efe7df}
+.v3-vendor-uploads h3{font:700 17px Manrope,sans-serif;margin:0 0 8px}
+.v3-vendor-uploads>p{color:#786b60;font-size:12px;line-height:1.6}
+.v3-vendor-upload-form{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:17px 0}
+.v3-vendor-upload-form label{display:grid;gap:6px;font-weight:700;font-size:12px;color:#6f6258;min-width:160px;flex:1}
+.v3-vendor-upload-form select,.v3-vendor-upload-form input{padding:10px;border:1px solid #dbcec0;border-radius:9px;background:#fffdfa;max-width:100%;min-height:42px}
+.v3-vendor-file{display:flex;align-items:center;gap:10px;border:1px solid #e8e0d6;padding:12px;border-radius:11px;margin-top:9px;flex-wrap:wrap}
+.v3-vendor-file>div{flex:1;min-width:120px;overflow-wrap:anywhere}
+.v3-vendor-file small{display:block;color:#897a6a;margin-top:4px}
+.v3-vendor-file button{white-space:nowrap}
+.v3-vendor-preview{margin:15px 0;padding:12px;border:1px solid #e8e0d6;border-radius:12px;background:#fbf8f4}
+.v3-vendor-preview img{display:block;max-width:100%;max-height:280px;object-fit:contain;margin:auto}
+@media(max-width:600px){.v3-vendor-upload-form{display:grid;gap:10px}.v3-vendor-upload-form label{min-width:0}.v3-vendor-file button{flex:0 0 auto}}
