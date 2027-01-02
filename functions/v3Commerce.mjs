@@ -172,34 +172,39 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
   allow(ctx,'settings');
   const id=safeId(d.id||randomUUID().replaceAll('-',''));
   let fields;try{fields=normalizeV3Customer(d)}catch(e){fail('invalid-argument',e.message)}
-  // Record and audit are committed in one V3 tenant transaction.
+  // RTDB transactions may initially see null regardless of a preceding read.
+  // Using the customer child allows that initial state to be treated as a create
+  // candidate; Firebase safely retries against the actual server value on conflict.
+  // The customer record and its per-record audit trail commit atomically.
   const at=Date.now(),eventId=randomUUID().replaceAll('-','');
-  let rejection=null;
-  const ref=ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}`);
-  // RTDB transactions can first run with null before the local event cache is populated.
-  // Attach a one-shot value listener to load the current vendor node before transacting.
-  const existingVendor=await ref.once('value');
-  if(!existingVendor.exists())fail('not-found','Selected vendor was not found in V3');
-  if(['frozen','archived','suspended'].includes(existingVendor.val()?.status))
-    fail('failed-precondition','Selected vendor is frozen, archived or suspended');
-  const tx=await ref.transaction(v=>{
-    if(!v||['frozen','archived','suspended'].includes(v.status)){
-      rejection='Selected vendor is not active for customer changes';return;
-    }
-    v.customers??={};
-    const existing=v.customers[id]||null;
-    let updated;try{updated=customerSaveDecision(existing,fields)}
+  const recordRef=ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}/customers/${id}`);
+  let rejection=null,operation='createCustomer';
+  const tx=await recordRef.transaction(existing=>{
+    rejection=null;
+    let updated;
+    try{updated=customerSaveDecision(existing,fields)}
     catch(e){rejection=e.message;return}
-    v.customers[id]={...updated,id,createdAt:existing?.createdAt||at,
-      createdBy:existing?.createdBy||ctx.uid,updatedAt:at,updatedBy:ctx.uid};
-    v.activity??={};
-    v.activity[eventId]={operation:existing?'editCustomer':'createCustomer',
-      actorUid:ctx.uid,tenantId:ctx.tenantId,customerId:id,at};
-    return v;
+    operation=existing?'editCustomer':'createCustomer';
+    return {...updated,id,createdAt:existing?.createdAt||at,
+      createdBy:existing?.createdBy||ctx.uid,updatedAt:at,updatedBy:ctx.uid,
+      history:{...(existing?.history||{}),[eventId]:{
+        operation,actorUid:ctx.uid,tenantId:ctx.tenantId,customerId:id,at
+      }}
+    };
   },undefined,false);
   if(!tx.committed)fail('failed-precondition',rejection||'Customer change was not committed; refresh and retry');
-  const saved=tx.snapshot.val()?.customers?.[id];
-  if(!saved||saved.name!==fields.name)fail('internal','Customer save could not be verified');
+  const saved=tx.snapshot.val();
+  if(!saved||saved.name!==fields.name||!saved.history?.[eventId])
+    fail('internal','Customer save could not be verified');
+  // This is a read-only projection of the already-committed per-customer audit.
+  // Failure cannot make a committed customer save appear unsuccessful.
+  const event=saved.history[eventId];
+  try{
+    await ctx.db.ref(`${ROOT}/tenants/${ctx.tenantId}`).update({
+      ['activity/'+eventId]:event,
+      ['ledger/events/'+eventId]:{...event,action:event.operation,id,customerId:id}
+    });
+  }catch(e){console.error('V3 customer saved; aggregate audit projection could not be updated',e.code||e.message)}
   return {ok:true,id,tenantId:ctx.tenantId,status:saved.status};
  }
  if(action==='savePricing'){
