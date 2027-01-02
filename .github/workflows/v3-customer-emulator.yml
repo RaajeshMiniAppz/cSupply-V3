@@ -1,0 +1,49 @@
+name: cSupply V3 - Customer Save Emulator Integration
+on:
+  workflow_dispatch:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+jobs:
+  emulator:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' &&
+       github.event.issue.number == 2 &&
+       github.event.comment.user.login == github.repository_owner &&
+       github.event.comment.body == '/qa-v3-customer-emulator')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Install emulator and function packages in temporary runner
+        run: |
+          npm --prefix functions install --no-audit --no-fund
+          npm install --no-save --no-package-lock --no-audit --no-fund firebase-tools
+      - name: Configure explicitly disposable demonstration database only
+        run: |
+          cat > "$RUNNER_TEMP/v3-emulator-rules.json" <<'EOF'
+          {"rules":{".read":true,".write":true}}
+          EOF
+          cat > "$RUNNER_TEMP/v3-emulator.json" <<EOF
+          {"database":{"rules":"$RUNNER_TEMP/v3-emulator-rules.json"},"emulators":{"database":{"host":"127.0.0.1","port":9000},"ui":{"enabled":false}}}
+          EOF
+      - name: Execute actual customer callable against synthetic RTDB emulator records
+        env:
+          GCLOUD_PROJECT: demo-csupply-v3-customer-qa
+        run: |
+          npx firebase emulators:exec \
+            --project demo-csupply-v3-customer-qa \
+            --config "$RUNNER_TEMP/v3-emulator.json" \
+            --only database \
+            "node functions/tests/customer-save.emulator.mjs"
+      - name: No-production-data confirmation
+        run: echo "Customer create/edit/freeze, tenant denial and audit tested only in isolated local demo Firebase Emulator; no actual Firebase project or live customer changed."
