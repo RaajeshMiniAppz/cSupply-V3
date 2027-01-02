@@ -23,7 +23,7 @@ test('menu order is saved only inside authenticated V3 user preference path',()=
 test('cAdmin restores server saved order on refresh and stores browser fallback',()=>{
  assert.match(ui,/state\.cAdminMenuLoaded/);
  assert.match(ui,/admin\.menuOrder/);
- assert.match(ui,/state\.cAdminMenuOrder=serverOrder\.slice\(\)/);
+ assert.match(ui,/state\.cAdminMenuOrder=normalized/);
  assert.match(ui,/localStorage\.setItem\('csupply-v3-menu-'\+state\.user\.uid/);
  assert.match(ui,/if\(isAdminPortal\(\)\)return cAdminMenuOrder\(\)/);
 });
