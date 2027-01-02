@@ -32,7 +32,7 @@ test('Customer form saves and edits name, email, phone, address and contact deta
  for(const prop of ['contactPerson','phone','address1','address2','city','state','postalCode','website'])
   assert.match(ui,new RegExp("'"+prop+"'"));
  assert.match(ui,/v3-customer-form/);
- assert.match(ui,/New customer/);
+ assert.match(ui,/New Customer/);
  assert.match(ui,/edit-customer/);
  assert.match(ui,/idInput\.readOnly=true/);
  assert.match(ui,/idInput\.readOnly=false|input\.readOnly=false/);

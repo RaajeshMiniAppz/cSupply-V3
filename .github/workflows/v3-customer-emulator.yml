@@ -38,7 +38,7 @@ jobs:
           cat > "$RUNNER_TEMP/v3-emulator.json" <<EOF
           {"database":{"rules":"$RUNNER_TEMP/v3-emulator-rules.json"},"emulators":{"database":{"host":"127.0.0.1","port":9000},"ui":{"enabled":false}}}
           EOF
-      - name: Execute actual customer callable against synthetic RTDB emulator records
+      - name: Run customer save and multi-vendor customer assignment integration checks
         env:
           GCLOUD_PROJECT: demo-csupply-v3-customer-qa
         run: |
@@ -46,6 +46,6 @@ jobs:
             --project demo-csupply-v3-customer-qa \
             --config "$RUNNER_TEMP/v3-emulator.json" \
             --only database \
-            "node functions/tests/customer-save.emulator.mjs"
+            "node functions/tests/customer-save.emulator.mjs && node functions/tests/customer-multi-vendor.emulator.mjs"
       - name: No-production-data confirmation
         run: echo "Customer create/edit/freeze, tenant denial and audit tested only in isolated local demo Firebase Emulator; no actual Firebase project or live customer changed."

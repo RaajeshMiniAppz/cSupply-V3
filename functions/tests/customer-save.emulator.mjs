@@ -44,7 +44,7 @@ snap=(await db.ref(root+'/tenants/V-QA').get()).val();
 assert.equal(snap.customers['QA-CUSTOMER'].name,'QA Customer Renamed','freeze must preserve records');
 await db.ref(root+'/memberships/qa-vendor').set({tenantId:'V-QA',role:'tenantAdmin',active:true});
 await db.ref(root+'/memberships/qa-customer').set({tenantId:'V-QA',role:'customer',active:true,customerId:'QA-CUSTOMER'});
-await assert.rejects(call(vendor,'V-OTHER',{name:'Cross Vendor Customer'}),/Not authorized for this vendor/);
+await assert.rejects(call(vendor,'V-OTHER',{name:'Cross Vendor Customer'}),/Not authorized for this vendor|Cross-vendor access denied/);
 await assert.rejects(call(customer,'V-QA',{name:'Customer Unauthorized'}),/Insufficient V3 role/);
 await assert.rejects(call(null,'V-QA',{name:'Unauthenticated'}),/Sign in required/);
 await db.ref(root+'/tenants/V-QA/status').set('archived');

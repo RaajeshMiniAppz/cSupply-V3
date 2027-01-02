@@ -1,0 +1,59 @@
+name: cSupply V3 - Customer Multi-Vendor & Menu Release
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        required: true
+        type: string
+        description: "Type DEPLOY-V3-CUSTOMER-MULTIVENDOR"
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+concurrency:
+  group: csupply-v3-customer-multivendor
+  cancel-in-progress: false
+jobs:
+  release:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirmation == 'DEPLOY-V3-CUSTOMER-MULTIVENDOR') ||
+      (github.event_name == 'issue_comment' && github.event.issue.number == 2 &&
+       github.event.comment.user.login == github.repository_owner &&
+       github.event.comment.body == '/deploy-v3-customer-multivendor')
+    runs-on: ubuntu-latest
+    environment: csupply-v3-firebase
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify V3-only code, menu persistence, customer validation and tenant boundaries
+        run: |
+          set -euo pipefail
+          node --check functions/manageV3CustomerVendors.mjs
+          node --check functions/v3Commerce.mjs
+          node --test src/v3-commerce-domain.test.js tests/commerce/*.test.js
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.V3_FIREBASE_SERVICE_ACCOUNT }}
+          project_id: csupply-fb75b
+      - name: Install Firebase function deploy tools in GitHub runner only
+        run: |
+          npm --prefix functions install --no-audit --no-fund
+          npm install --no-save --no-package-lock --no-audit --no-fund firebase-tools
+      - name: Deploy only customer-directory and commerce callables
+        run: |
+          npx firebase deploy --project csupply-fb75b --config firebase.v3-functions.json \
+            --only functions:csupply-v3:manageV3CustomerVendors,functions:csupply-v3:v3Commerce \
+            --non-interactive
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Confirm both callables ACTIVE
+        run: |
+          set -euo pipefail
+          for FN in manageV3CustomerVendors v3Commerce; do
+            STATE="$(gcloud functions describe "$FN" --gen2 --region asia-southeast1 --project csupply-fb75b --format='value(state)')"
+            echo "$FN: $STATE"
+            test "$STATE" = "ACTIVE"
+          done
+      - name: Scope confirmation
+        run: echo "Only V3 customer directory and cAdmin menu functions deployed. No RTDB rules, legacy version data or live financial documents changed."
