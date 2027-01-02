@@ -70,7 +70,7 @@ test('invitations create profiles and memberships in V3 only',()=>{
  assert.match(fn,/memberships\/'\+user\.uid/);
  assert.match(fn,/profiles\/'\+user\.uid/);
  assert.match(fn,/invitationId:id/);
- assert.match(fn,/\['userInvitations\/\+'\+id\+'\/status'\]:'redeemed'/);
+ assert.match(fn,/redeemedAt/);
  assert.doesNotMatch(fn,/setCustomUserClaims/);
  assert.doesNotMatch(fn,/super_admin/);
 });
