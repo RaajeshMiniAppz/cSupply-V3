@@ -58,9 +58,50 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
  const d=req(request.data),action=validateText(d.action,50);
  if(action==='getAdminWorkspace'){
    if(!request.auth||!cAdmin(request.auth))fail('permission-denied','cAdmin required');
-   const db=getDatabase();const profiles=(await db.ref(ROOT+'/profiles').get()).val()||{};
-   const audit=(await db.ref(ROOT+'/roleAudit').limitToLast(100).get()).val()||{};
-   return {profiles:Object.fromEntries(Object.entries(profiles).slice(-250)),audit};
+   const db=getDatabase();
+   const [profilesSnap,roleAuditSnap,tenantsSnap]=await Promise.all([
+    db.ref(ROOT+'/profiles').get(),
+    db.ref(ROOT+'/roleAudit').limitToLast(200).get(),
+    db.ref(ROOT+'/tenants').get()
+   ]);
+   const profiles=profilesSnap.val()||{},roleAudit=roleAuditSnap.val()||{};
+   const tenantRecords=Object.entries(tenantsSnap.val()||{}).slice(0,150);
+   const platform={vendors:tenantRecords.length,activeVendors:0,
+      orders:{},proformas:{},invoices:{},payments:{},totals:{orders:0,invoiced:0,received:0,outstanding:0},
+      actionCounts:{pendingUsers:0,issuedPIs:0,draftInvoices:0,unpaidInvoices:0},
+      events:{}};
+   for(const [tenantId,tenant] of tenantRecords){
+    if(tenant?.status==='active')platform.activeVendors++;
+    const ledger=tenant?.ledger||{};
+    for(const [id,o] of Object.entries(ledger.orders||{}).slice(-100)){
+      platform.orders[tenantId+'_'+id]={...o,id,tenantId,vendorName:tenant.name||tenantId};
+      platform.totals.orders++;
+    }
+    for(const [id,p] of Object.entries(ledger.proformas||{}).slice(-100)){
+      platform.proformas[tenantId+'_'+id]={...p,id,tenantId,vendorName:tenant.name||tenantId};
+      if(p.status==='issued')platform.actionCounts.issuedPIs++;
+    }
+    for(const [id,inv] of Object.entries(ledger.invoices||{}).slice(-100)){
+      platform.invoices[tenantId+'_'+id]={...inv,id,tenantId,vendorName:tenant.name||tenantId};
+      const total=Number(inv.total)||0;
+      const received=(Number(inv.receivedPaise)||0)/100;
+      platform.totals.invoiced+=total;platform.totals.received+=received;
+      platform.totals.outstanding+=Math.max(0,total-received);
+      if(inv.status==='draft')platform.actionCounts.draftInvoices++;
+      if(['issued','partially_paid'].includes(inv.status)&&total>received)
+         platform.actionCounts.unpaidInvoices++;
+    }
+    for(const [id,pm] of Object.entries(ledger.payments||{}).slice(-100))
+      platform.payments[tenantId+'_'+id]={...pm,id,tenantId,vendorName:tenant.name||tenantId};
+    for(const [id,ev] of Object.entries(ledger.events||{}).slice(-100))
+      platform.events[tenantId+'_'+id]={...ev,tenantId,vendorName:tenant.name||tenantId,source:'commerce'};
+   }
+   platform.actionCounts.pendingUsers=Object.values(profiles).filter(p=>p?.status==='pending').length;
+   const audit=Object.fromEntries([
+    ...Object.entries(roleAudit).map(([id,e])=>['role_'+id,{...e,source:'roles'}]),
+    ...Object.entries(platform.events)
+   ].sort((a,b)=>(Number(b[1].at)||0)-(Number(a[1].at)||0)).slice(0,250));
+   return {profiles:Object.fromEntries(Object.entries(profiles).slice(-250)),audit,platform};
  }
  if(action==='listVendors'){
    if(!request.auth||!cAdmin(request.auth))fail('permission-denied','cAdmin required');
@@ -214,7 +255,7 @@ export const v3Commerce=onCall({region:'asia-southeast1',enforceAppCheck:true,ti
   return ledgerTxn(ctx,d.requestId,action,l=>{const pi=requireLedger(l,'proformas',piId);if(pi.status!=='approved')throw Error('Customer PI approval required');const o=requireLedger(l,'orders',pi.orderId);if(o.invoiceId)throw Error('Invoice already exists for this order');
     // Tax is taken from the product snapshot; no unilateral edits after PI approval.
     const subtotal=money(pi.subtotal);const taxes=money(pi.tax);
-    l.invoices??={};l.invoices[invoiceId]={id:invoiceId,piId,orderId:pi.orderId,customerId:pi.customerId,lines:pi.lines,subtotal:pi.total,tax:fromPaise(taxes),total:fromPaise(subtotal+taxes),receivedPaise:0,status:'draft',currency:'INR',createdAt:Date.now()};
+    l.invoices??={};l.invoices[invoiceId]={id:invoiceId,piId,orderId:pi.orderId,customerId:pi.customerId,lines:pi.lines,subtotal:fromPaise(subtotal),tax:fromPaise(taxes),total:fromPaise(subtotal+taxes),receivedPaise:0,status:'draft',currency:'INR',createdAt:Date.now()};
     o.invoiceId=invoiceId;o.status='invoiced';return {ok:true,id:invoiceId,invoiceId,status:'draft',total:fromPaise(subtotal+taxes)};});
  }
  if(action==='issueInvoice'){

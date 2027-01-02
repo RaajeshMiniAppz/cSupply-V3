@@ -36,3 +36,12 @@
 .v3-vendor-preview{margin:15px 0;padding:12px;border:1px solid #e8e0d6;border-radius:12px;background:#fbf8f4}
 .v3-vendor-preview img{display:block;max-width:100%;max-height:280px;object-fit:contain;margin:auto}
 @media(max-width:600px){.v3-vendor-upload-form{display:grid;gap:10px}.v3-vendor-upload-form label{min-width:0}.v3-vendor-file button{flex:0 0 auto}}
+
+/* V3 cAdmin full-page audit refinements: readable finance scorecards and queue tables */
+.v3-kpi>div{min-width:0;padding:20px;border:1px solid #e8dfd5;background:#fffdfa;border-radius:14px;display:grid;gap:9px}
+.v3-kpi>div small{font-size:12px;color:#837970}
+.v3-kpi>div strong{font:800 clamp(15px,2vw,22px) Manrope,sans-serif;overflow-wrap:anywhere}
+.v3-panel h3{font:700 15px Manrope,sans-serif;margin:24px 0 10px}
+.v3-action-row{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+.v3-action-row .v3-button{min-height:37px}
+@media(max-width:640px){.v3-kpi>div{padding:12px}}
