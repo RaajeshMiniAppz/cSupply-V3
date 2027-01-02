@@ -31,11 +31,13 @@ jobs:
       - name: Verify intended release and source integrity
         run: |
           set -euo pipefail
-          node -e "const p=require('./package.json'); if(p.name!=='csupply-v3-guided-commerce'||p.version!=='1.18.0')process.exit(3)"
+          node -e "const p=require('./package.json'); if(p.name!=='csupply-v3-guided-commerce'||p.version!=='1.19.0')process.exit(3)"
           test -f functions/v3Commerce.mjs
           test -f functions/commerce-domain.mjs
+          test -f functions/v3-customer-record.mjs
           node --check functions/v3Commerce.mjs
           node --check functions/commerce-domain.mjs
+          node --check functions/v3-customer-record.mjs
           npm test
       - name: Authenticate trusted V3 deployment identity
         uses: google-github-actions/auth@v2
