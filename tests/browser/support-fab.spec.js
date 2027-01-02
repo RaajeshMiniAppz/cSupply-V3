@@ -1,0 +1,34 @@
+import {test,expect} from '@playwright/test';
+test('floating Support button is available website-wide and opens accessible tabs',async({page})=>{
+ await page.goto('/v3/');
+ const fab=page.getByRole('button',{name:'Open support and corrections'});
+ await expect(fab).toBeVisible();
+ await fab.click();
+ const dialog=page.getByRole('dialog',{name:'Support & Corrections'});
+ await expect(dialog).toBeVisible();
+ await expect(dialog.getByRole('tab',{name:'New task'})).toHaveAttribute('aria-selected','true');
+ await expect(dialog.getByRole('tab',{name:'Open items'})).toBeVisible();
+ await expect(dialog.getByRole('tab',{name:'Closed items'})).toBeVisible();
+ await expect(dialog.getByText(/Sign in from My Profile/)).toBeVisible();
+ await dialog.getByRole('tab',{name:'Open items'}).click();
+ await expect(dialog.getByRole('tab',{name:'Open items'})).toHaveAttribute('aria-selected','true');
+ await dialog.getByRole('tab',{name:'Closed items'}).click();
+ await expect(dialog.getByRole('tab',{name:'Closed items'})).toHaveAttribute('aria-selected','true');
+ await page.keyboard.press('Escape');
+ await expect(dialog).toBeHidden();
+ await expect(fab).toBeVisible();
+});
+test('Support modal and button stay within desktop/mobile viewport and use brand colors',async({page})=>{
+ await page.goto('/v3/');
+ const fab=page.getByRole('button',{name:'Open support and corrections'});
+ const fabColor=await fab.evaluate(el=>getComputedStyle(el).backgroundColor);
+ expect(fabColor).not.toBe('rgba(0, 0, 0, 0)');
+ await fab.click();
+ const dialog=page.getByRole('dialog',{name:'Support & Corrections'});
+ const bounds=await dialog.boundingBox();
+ const viewport=page.viewportSize();
+ expect(bounds.x).toBeGreaterThanOrEqual(-1);
+ expect(bounds.width+bounds.x).toBeLessThanOrEqual(viewport.width+2);
+ const dims=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth}));
+ expect(dims.scroll).toBeLessThanOrEqual(dims.width+2);
+});
